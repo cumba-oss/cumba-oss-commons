@@ -62,7 +62,7 @@
             ⛔ A FLOOR IS NEVER LOWERED. If a change drops this module below it, the change is
             wrong or its tests are missing — not the floor.
         -->
-        <jacoco.line.coverage>0.91</jacoco.line.coverage>
+        <jacoco.line.coverage>0.94</jacoco.line.coverage>
 
         <!--
             Mutation floors, measured on THIS subset, not carried over from the internal twin:
