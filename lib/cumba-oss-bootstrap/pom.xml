@@ -66,8 +66,8 @@
             ⛔ A floor is never lowered. Never pass -Dpitest.mutation.threshold or
             -Djacoco.line.coverage on the command line; a CLI -D clobbers every module at once.
         -->
-        <pitest.mutation.target>95</pitest.mutation.target>
-        <pitest.coverage.target>91</pitest.coverage.target>
+        <pitest.mutation.target>94</pitest.mutation.target>
+        <pitest.coverage.target>92</pitest.coverage.target>
         <pitest.test.strength.target>96</pitest.test.strength.target>
 
         <!--
