@@ -80,9 +80,6 @@ import org.jspecify.annotations.Nullable;
  * AdamDataStructure ds = cdisc.follow(link, AdamDataStructure.class);
  * </pre>
  */
-// Not final on purpose: tests in cumba-datatable-cdisc and cumba-corej (and its OSS twin) mock
-// this public API class with Mockito, and a mocked class stays non-final.
-@SuppressWarnings("PMD.ClassWithOnlyPrivateConstructorsShouldBeFinal")
 public class CdiscLibraryClient extends JsonApiClient
 {
 
