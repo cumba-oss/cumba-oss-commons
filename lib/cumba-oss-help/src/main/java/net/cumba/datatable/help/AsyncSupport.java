@@ -8,7 +8,7 @@ import java.util.concurrent.CompletionException;
  * Helpers for working with {@link CompletableFuture} chains whose final stage is deliberately not
  * consumed by the caller.
  */
-public class AsyncSupport
+public final class AsyncSupport
 {
 
     private AsyncSupport()

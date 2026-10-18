@@ -3,8 +3,10 @@ package net.cumba.cdisc.library.api.model;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.UncheckedIOException;
 import java.util.List;
 import net.cumba.cdisc.library.api.model.adam.AdamDataStructure;
 import net.cumba.cdisc.library.api.model.adam.AdamProduct;
@@ -72,9 +74,9 @@ class LiveResponseShapeTest
             JsonNode node = MAPPER.readTree(json);
             return JsonNodeResource.of(node, type);
         }
-        catch (Exception e)
+        catch (JsonProcessingException e)
         {
-            throw new RuntimeException(e);
+            throw new UncheckedIOException(e);
         }
     }
 

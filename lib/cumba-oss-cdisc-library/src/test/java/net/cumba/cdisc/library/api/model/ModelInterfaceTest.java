@@ -4,8 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Optional;
 import net.cumba.cdisc.library.api.model.adam.AdamDataStructure;
@@ -67,9 +69,9 @@ class ModelInterfaceTest
             JsonNode node = MAPPER.readTree(json);
             return JsonNodeResource.of(node, type);
         }
-        catch (Exception e)
+        catch (JsonProcessingException e)
         {
-            throw new RuntimeException(e);
+            throw new UncheckedIOException(e);
         }
     }
 

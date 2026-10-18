@@ -501,7 +501,7 @@ class CdiscLibraryClientTest
      * A recording transport that captures the last request URI and returns a preconfigured
      * response.
      */
-    private static class RecordingTransport implements HttpTransport
+    private static final class RecordingTransport implements HttpTransport
     {
 
         HttpResponse nextResponse;

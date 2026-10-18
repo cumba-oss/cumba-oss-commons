@@ -13,7 +13,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Global static helper methods for Cumba Data Table Viewer.
  */
-public class CDT
+public final class CDT
 {
 
     private CDT()

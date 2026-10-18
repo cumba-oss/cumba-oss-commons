@@ -9,7 +9,7 @@ import java.net.URLConnection;
 
 import org.jspecify.annotations.Nullable;
 
-public class URIHelper
+public final class URIHelper
 {
 
     private URIHelper()

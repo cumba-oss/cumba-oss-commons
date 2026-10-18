@@ -259,7 +259,7 @@ class HttpResponseTest
 
     // --- Helper ---
 
-    private static class CloseTrackingStream extends InputStream
+    private static final class CloseTrackingStream extends InputStream
     {
 
         boolean closed = false;

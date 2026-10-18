@@ -398,7 +398,7 @@ class JsonApiClientEdgeCaseTest
      * Answers the first call with a blank 2xx body and every later call with real JSON - the
      * transient-blank-response scenario the cache must not make permanent.
      */
-    private static class BlankThenJsonTransport implements HttpTransport
+    private static final class BlankThenJsonTransport implements HttpTransport
     {
 
         int callCount = 0;
@@ -414,7 +414,7 @@ class JsonApiClientEdgeCaseTest
     }
 
 
-    private static class FailingInputStream extends InputStream
+    private static final class FailingInputStream extends InputStream
     {
 
         @Override
