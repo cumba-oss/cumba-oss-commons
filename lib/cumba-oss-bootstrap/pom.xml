@@ -59,8 +59,7 @@
 
             Each floor is the measured figure minus about two points. ⚠ pitest scores
             TIMED_OUT and RUN_ERROR as kills, so the honest KILLED-only rate is the one
-            to reason about; the floors are set against what pitest itself compares, which is
-            the headline, rounded to an integer.
+            to reason about, and the floors are set against it. Pitest compares the score to two decimals (thresholdPrecision 2, TS-Q2).
 
             ⛔ A floor is never lowered. Never pass -Dpitest.mutation.threshold or
             -Djacoco.line.coverage on the command line; a CLI -D clobbers every module at once.
