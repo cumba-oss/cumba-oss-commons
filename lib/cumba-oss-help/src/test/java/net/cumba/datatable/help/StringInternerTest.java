@@ -11,6 +11,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+// An interner is tested by identity: each test needs distinct String instances of equal
+// content, which only new String(...) guarantees (a literal is itself interned by the JVM).
+@SuppressWarnings("PMD.StringInstantiation")
 class StringInternerTest
 {
 
@@ -128,6 +131,9 @@ class StringInternerTest
 
 
     @Test
+    // System.gc() is the subject here: the test makes weakly held entries collectable and must
+    // prod the collector to observe the expunge / release path.
+    @SuppressWarnings("PMD.DoNotCallGarbageCollectionExplicitly")
     void intern_afterGarbageCollection_doesNotThrowAndStaysConsistent()
     {
         // Best-effort exercise of the weak-reference expunge path: load many entries that become
@@ -259,6 +265,9 @@ class StringInternerTest
 
 
     @Test
+    // System.gc() is the subject here: the test makes weakly held entries collectable and must
+    // prod the collector to observe the expunge / release path.
+    @SuppressWarnings("PMD.DoNotCallGarbageCollectionExplicitly")
     void collectedEntriesAreExpunged() throws InterruptedException
     {
         StringInterner interner = new StringInterner(1);
