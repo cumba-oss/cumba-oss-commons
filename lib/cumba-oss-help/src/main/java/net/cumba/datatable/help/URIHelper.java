@@ -9,6 +9,10 @@ import java.net.URLConnection;
 
 import org.jspecify.annotations.Nullable;
 
+/**
+ * Static helpers for {@link URI}s that may point into an archive ({@code jar:file:/x.zip!/y}) or
+ * carry a {@code #fragment} naming a member inside a file.
+ */
 public final class URIHelper
 {
 
@@ -18,6 +22,15 @@ public final class URIHelper
     }
 
 
+    /**
+     * Returns the last path segment of a URI, without its fragment. For an opaque URI (such as
+     * {@code jar:file:/x.jar!/y.cdt}) the scheme-specific part is used as the path.
+     *
+     * @param aUri
+     *            the URI; may be {@code null}.
+     * @return the text after the last {@code /}, the whole path if it has no {@code /}, or
+     *         {@code null} for a {@code null} URI.
+     */
     public static @Nullable String getFileName(@Nullable URI aUri)
     {
         if (aUri == null)
@@ -34,6 +47,17 @@ public final class URIHelper
     }
 
 
+    /**
+     * Converts a {@code file:} URI to a {@link File}, dropping any fragment first.
+     *
+     * @param aUri
+     *            the URI; may be {@code null}.
+     * @return the file, or {@code null} if {@code aUri} is {@code null} or its scheme is not
+     *         {@code file} (case-insensitive).
+     * @throws IllegalArgumentException
+     *             if the {@code file:} URI cannot name a local file (see {@link File#File(URI)}),
+     *             e.g. it has an authority or a query.
+     */
     public static @Nullable File asFile(@Nullable URI aUri)
     {
         if (aUri == null)
@@ -87,6 +111,18 @@ public final class URIHelper
     }
 
 
+    /**
+     * Returns a copy of a URI with its fragment replaced or removed; scheme, authority, path and
+     * query (or, for an opaque URI, the scheme-specific part) are kept.
+     *
+     * @param uri
+     *            the URI.
+     * @param newFragment
+     *            the new fragment, unencoded; {@code null} removes the fragment.
+     * @return the new URI.
+     * @throws IllegalArgumentException
+     *             if the components do not form a valid URI.
+     */
     public static URI replaceFragment(URI uri, @Nullable String newFragment)
     {
         try

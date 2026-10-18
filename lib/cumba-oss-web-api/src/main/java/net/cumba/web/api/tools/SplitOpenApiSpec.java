@@ -21,6 +21,14 @@ import java.util.Map;
 public class SplitOpenApiSpec
 {
 
+    /**
+     * Runs the split.
+     *
+     * @param args
+     *            optional {@code [input.json] [outputDir]}; see the class comment for the defaults.
+     * @throws IOException
+     *             if the input cannot be read or an output file cannot be written.
+     */
     public static void main(String[] args) throws IOException
     {
         String inputFile = args.length > 0 ? args[0] : "cdisc-library-api.json";

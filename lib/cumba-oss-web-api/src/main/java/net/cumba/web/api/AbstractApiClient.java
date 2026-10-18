@@ -441,6 +441,14 @@ public abstract class AbstractApiClient
         }
 
 
+        /**
+         * Sets the transport every request is sent through. Required: building fails with a
+         * {@link NullPointerException} without one.
+         *
+         * @param aTransport
+         *            the transport.
+         * @return this builder.
+         */
         public B transport(HttpTransport aTransport)
         {
             this.transport = aTransport;
@@ -448,6 +456,14 @@ public abstract class AbstractApiClient
         }
 
 
+        /**
+         * Sets the base URL that request paths are appended to; a trailing {@code /} is removed.
+         * Required: building fails with a {@link NullPointerException} without one.
+         *
+         * @param aBaseUrl
+         *            the base URL, e.g. {@code https://api.example.org/v1}.
+         * @return this builder.
+         */
         public B baseUrl(String aBaseUrl)
         {
             this.baseUrl = aBaseUrl;

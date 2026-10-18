@@ -226,6 +226,16 @@ public class CdiscLibraryClient extends JsonApiClient
 
     private static final String TYPE_SUBTYPE = "subtype";
 
+    /**
+     * Reads a setting from the environment, falling back to a system property. The environment
+     * variable wins when it is set and not blank; a blank value of either source counts as absent.
+     *
+     * @param aEnvVarName
+     *            the environment variable to read first.
+     * @param aPropertyName
+     *            the system property to read when the variable is absent or blank.
+     * @return the value, or {@code null} if neither source has a non-blank value.
+     */
     public static @Nullable String retrieveSystemProperty(String aEnvVarName, String aPropertyName)
     {
         String res = System.getenv(aEnvVarName);
@@ -242,12 +252,24 @@ public class CdiscLibraryClient extends JsonApiClient
     }
 
 
+    /**
+     * Returns the configured API key: {@value #ENV_CDISC_API_KEY}, else the system property
+     * {@value #SP_CDISC_API_KEY}.
+     *
+     * @return the key, or {@code null} if none is configured.
+     */
     public static @Nullable String getApiKey()
     {
         return retrieveSystemProperty(ENV_CDISC_API_KEY, SP_CDISC_API_KEY);
     }
 
 
+    /**
+     * Returns the configured base URL: {@value #ENV_CDISC_API_URL}, else the system property
+     * {@value #SP_CDISC_API_URL}, else {@link #DEFAULT_BASE_URL}.
+     *
+     * @return the base URL; never {@code null}.
+     */
     public static String getApiUrl()
     {
         String apiUrl = retrieveSystemProperty(ENV_CDISC_API_URL, SP_CDISC_API_URL);
@@ -260,6 +282,13 @@ public class CdiscLibraryClient extends JsonApiClient
     }
 
 
+    /**
+     * Creates the response cache in the configured directory: {@value #ENV_CDISC_API_CACHE}, else
+     * the system property {@value #SP_CDISC_API_CACHE}, else {@code .cdiscApiCache} in the user's
+     * home directory. Entries are gzip-compressed {@code .json} files.
+     *
+     * @return a new cache over that directory.
+     */
     public static ApiCache getCache()
     {
         String configured = retrieveSystemProperty(ENV_CDISC_API_CACHE, SP_CDISC_API_CACHE);
@@ -2072,6 +2101,13 @@ public class CdiscLibraryClient extends JsonApiClient
     // --- Builder ---
 
 
+    /**
+     * Starts building a client preset from the configuration: the base URL from
+     * {@link #getApiUrl()} and, when one is configured, the API key from {@link #getApiKey()}. Both
+     * can be overridden on the builder.
+     *
+     * @return a new builder.
+     */
     public static CdiscBuilder builder()
     {
         CdiscBuilder b = new CdiscBuilder().baseUrl(getApiUrl());
@@ -2083,6 +2119,11 @@ public class CdiscLibraryClient extends JsonApiClient
         return b;
     }
 
+    /**
+     * Builder of a {@link CdiscLibraryClient}. Every request sends {@code Accept: application/json}
+     * and the API key as the {@code api-key} header; an API key is required, and without an
+     * explicit transport a {@link JdkHttpTransport} is used.
+     */
     public static final class CdiscBuilder extends Builder
     {
 

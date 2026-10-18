@@ -88,23 +88,50 @@ public final class HttpRequest
     // --- Builder ---
 
 
+    /**
+     * Starts a request to a URI with method {@code GET}, no headers and no body.
+     *
+     * @param uri
+     *            the request URI.
+     * @return a new builder.
+     */
     public static Builder newBuilder(URI uri)
     {
         return new Builder().uri(uri);
     }
 
 
+    /**
+     * Starts a {@code GET} request to a URI.
+     *
+     * @param uri
+     *            the request URI.
+     * @return a new builder.
+     */
     public static Builder get(URI uri)
     {
         return newBuilder(uri).method(HttpMethod.GET);
     }
 
 
+    /**
+     * Starts a {@code GET} request to a URI given as text.
+     *
+     * @param uri
+     *            the request URI.
+     * @return a new builder.
+     * @throws IllegalArgumentException
+     *             if {@code uri} is not a valid URI ({@link URI#create(String)}).
+     */
     public static Builder get(String uri)
     {
         return get(URI.create(uri));
     }
 
+    /**
+     * Mutable builder of an {@link HttpRequest}; {@link #build()} copies the headers, so the
+     * builder can be reused. Not thread-safe.
+     */
     public static final class Builder
     {
 
@@ -121,6 +148,14 @@ public final class HttpRequest
         }
 
 
+        /**
+         * Sets the request URI. Required: {@link #build()} fails with a
+         * {@link NullPointerException} without one.
+         *
+         * @param uri
+         *            the request URI.
+         * @return this builder.
+         */
         public Builder uri(URI uri)
         {
             this.uri = uri;
@@ -128,6 +163,13 @@ public final class HttpRequest
         }
 
 
+        /**
+         * Sets the HTTP method; the default is {@code GET}.
+         *
+         * @param method
+         *            the method; {@code null} makes {@link #build()} fail.
+         * @return this builder.
+         */
         public Builder method(HttpMethod method)
         {
             this.method = method;
@@ -157,6 +199,14 @@ public final class HttpRequest
         }
 
 
+        /**
+         * Sets the request body. The stream is not copied: the built request hands out this same
+         * stream, which can be read only once.
+         *
+         * @param body
+         *            the body; {@code null} for none.
+         * @return this builder.
+         */
         public Builder body(@Nullable InputStream body)
         {
             this.body = body;
@@ -164,6 +214,13 @@ public final class HttpRequest
         }
 
 
+        /**
+         * Creates the immutable request from the current settings.
+         *
+         * @return the new request.
+         * @throws NullPointerException
+         *             if no URI or method is set.
+         */
         public HttpRequest build()
         {
             return new HttpRequest(this);

@@ -174,6 +174,11 @@ public class XmlApiClient extends AbstractApiClient
     // --- Builder ---
 
 
+    /**
+     * Starts building an XML client. {@code transport} and {@code baseUrl} are required.
+     *
+     * @return a new builder.
+     */
     public static Builder builder()
     {
         return new Builder()
@@ -187,6 +192,9 @@ public class XmlApiClient extends AbstractApiClient
         };
     }
 
+    /**
+     * Builder of an {@link XmlApiClient}; obtain one from {@link XmlApiClient#builder()}.
+     */
     public abstract static class Builder extends AbstractBuilder<Builder>
     {
 
@@ -197,6 +205,13 @@ public class XmlApiClient extends AbstractApiClient
         }
 
 
+        /**
+         * Creates the client.
+         *
+         * @return the new client.
+         * @throws NullPointerException
+         *             if no transport or base URL is set.
+         */
         public abstract XmlApiClient build();
     }
 }

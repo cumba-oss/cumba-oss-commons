@@ -26,6 +26,18 @@ public class GenericListView<T extends @Nullable Object> extends AbstractList<T>
     @Getter
     private final int size;
 
+    /**
+     * Creates a view of a fixed size whose element {@code i} is {@code aProvider.apply(i)},
+     * computed on every access.
+     *
+     * @param aProvider
+     *            computes an element from its index; called only with indices in
+     *            {@code [0, aSize)}.
+     * @param aSize
+     *            the number of elements.
+     * @throws IllegalArgumentException
+     *             if {@code aSize} is negative.
+     */
     public GenericListView(IntFunction<T> aProvider, int aSize)
     {
         if (aSize < 0)

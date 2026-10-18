@@ -21,6 +21,15 @@ public class ApiException extends IOException
 
     private final @Nullable String responseBody;
 
+    /**
+     * Creates the exception for a non-success response. The message is {@code HTTP <status>},
+     * followed by the start of the response body when there is one.
+     *
+     * @param statusCode
+     *            the HTTP status code.
+     * @param responseBody
+     *            the response body, kept in full; {@code null} if none was read.
+     */
     public ApiException(int statusCode, @Nullable String responseBody)
     {
         super("HTTP " + statusCode
@@ -30,6 +39,15 @@ public class ApiException extends IOException
     }
 
 
+    /**
+     * Creates the exception for a failure without an HTTP status; {@link #statusCode()} is then
+     * {@code -1} and the response body {@code null}.
+     *
+     * @param message
+     *            what failed.
+     * @param cause
+     *            the underlying failure.
+     */
     public ApiException(String message, Throwable cause)
     {
         super(message, cause);

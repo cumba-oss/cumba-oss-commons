@@ -662,6 +662,17 @@ public final class CDT
     }
 
 
+    /**
+     * Right-trims a string and interns the result: trailing characters for which
+     * {@link #isWhitespaceChar(char)} holds (control characters, space and the non-breaking space)
+     * are removed, leading ones are kept, and the result is canonicalised by
+     * {@link #intern(String)}.
+     *
+     * @param aString
+     *            the string; may be {@code null}.
+     * @return {@code null} for {@code null}; otherwise the canonical instance of the right-trimmed
+     *         string.
+     */
     public static @Nullable String tri(@Nullable String aString)
     {
         if (aString == null)

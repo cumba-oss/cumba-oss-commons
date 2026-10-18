@@ -131,6 +131,11 @@ public class JsonApiClient extends AbstractApiClient
     // --- Builder ---
 
 
+    /**
+     * Starts building a JSON client. {@code transport} and {@code baseUrl} are required.
+     *
+     * @return a new builder.
+     */
     public static Builder builder()
     {
         return new Builder()
@@ -144,6 +149,9 @@ public class JsonApiClient extends AbstractApiClient
         };
     }
 
+    /**
+     * Builder of a {@link JsonApiClient}; obtain one from {@link JsonApiClient#builder()}.
+     */
     public abstract static class Builder extends AbstractBuilder<Builder>
     {
 
@@ -156,6 +164,14 @@ public class JsonApiClient extends AbstractApiClient
         }
 
 
+        /**
+         * Sets the mapper that parses the responses.
+         *
+         * @param aObjectMapper
+         *            the mapper; {@code null} (the default) means a new default
+         *            {@link ObjectMapper}.
+         * @return this builder.
+         */
         public Builder objectMapper(ObjectMapper aObjectMapper)
         {
             this.objectMapper = aObjectMapper;
@@ -163,6 +179,13 @@ public class JsonApiClient extends AbstractApiClient
         }
 
 
+        /**
+         * Creates the client.
+         *
+         * @return the new client.
+         * @throws NullPointerException
+         *             if no transport or base URL is set.
+         */
         public abstract JsonApiClient build();
     }
 }

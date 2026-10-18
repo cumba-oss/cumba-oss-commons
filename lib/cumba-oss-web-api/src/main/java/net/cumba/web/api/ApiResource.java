@@ -193,6 +193,14 @@ public interface ApiResource
     // --- Structural accessors ---
 
 
+    /**
+     * Returns a nested object field as a plain {@link ApiResource}; same as
+     * {@code getObject(fieldName, ApiResource.class)}.
+     *
+     * @param fieldName
+     *            the JSON field name
+     * @return the wrapped sub-object, or empty if the field is missing or not an object.
+     */
     default Optional<ApiResource> getObject(String fieldName)
     {
         return getObject(fieldName, ApiResource.class);

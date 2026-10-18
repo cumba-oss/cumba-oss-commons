@@ -18,6 +18,15 @@ public final class LockHolderMain
     }
 
 
+    /**
+     * Tries the lock, prints {@code LOCK <status>} and holds the lock until stdin reaches end of
+     * file.
+     *
+     * @param args
+     *            {@code args[0]}: the lock file.
+     * @throws IOException
+     *             if the lock attempt or reading stdin fails.
+     */
     public static void main(String[] args) throws IOException
     {
         LockProbe.Status status = new InstanceLock().tryLock(Path.of(args[0]));

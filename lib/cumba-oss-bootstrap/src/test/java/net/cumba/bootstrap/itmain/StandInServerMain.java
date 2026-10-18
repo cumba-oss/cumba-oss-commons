@@ -33,6 +33,17 @@ public final class StandInServerMain
     /** System property with the number of paths expected in total. */
     public static final String EXPECTED_PROPERTY = "handoff.expected";
 
+    /**
+     * Prints {@code OUTCOME <gate outcome> pid=<pid>}, then, as PRIMARY only, serves hand-offs
+     * until the expected number of paths arrived ({@code DONE}) or the wait ran out
+     * ({@code TIMEOUT}, exit code 4). A non-PRIMARY outcome exits with code 3.
+     *
+     * @param args
+     *            the paths the launcher passed to the primary itself; they count towards the
+     *            expected total.
+     * @throws Exception
+     *             if the server or the results file fails.
+     */
     public static void main(String[] args) throws Exception
     {
         Path results = Path.of(System.getProperty(RESULTS_PROPERTY));
