@@ -151,6 +151,8 @@ public class JsonApiClient extends AbstractApiClient
 
         protected Builder()
         {
+            // protected so only JsonApiClient.builder() and subclasses create it; fields start at
+            // their defaults
         }
 
 

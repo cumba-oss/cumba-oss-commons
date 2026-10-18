@@ -192,6 +192,8 @@ public class XmlApiClient extends AbstractApiClient
 
         protected Builder()
         {
+            // protected so only XmlApiClient.builder() and subclasses create it; fields start at
+            // their defaults
         }
 
 

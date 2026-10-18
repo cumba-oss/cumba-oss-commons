@@ -72,6 +72,7 @@ class WireCodecTest
         @Override
         public void close()
         {
+            // in-memory channel: nothing to release
         }
     }
 
@@ -140,6 +141,7 @@ class WireCodecTest
         @Override
         public void close()
         {
+            // in-memory channel: nothing to release
         }
     }
 

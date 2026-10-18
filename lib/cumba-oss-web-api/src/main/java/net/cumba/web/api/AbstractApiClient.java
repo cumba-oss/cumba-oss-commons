@@ -430,6 +430,7 @@ public abstract class AbstractApiClient
 
         protected AbstractBuilder()
         {
+            // protected so only subclass builders are created; every field starts at its default
         }
 
 
