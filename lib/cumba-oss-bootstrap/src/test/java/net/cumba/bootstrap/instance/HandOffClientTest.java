@@ -48,6 +48,12 @@ class HandOffClientTest
 
     private static final String BUSY_QUEUED = WireCodec.BUSY + "\n" + WireCodec.STATE_QUEUED;
 
+    /** The longest path of the blocked-OPEN test: below macOS's 1024-byte PATH_MAX. */
+    private static final int OPEN_PATH_BYTES = 1000;
+
+    /** What the blocked-OPEN test leaves unwritten at least (Linux, measured: about 36 KiB). */
+    private static final int MIN_UNWRITTEN_BYTES = 16 * 1024;
+
     /** A lock probe answering a script of statuses, the last one repeated. */
     static final class ScriptedLock implements LockProbe
     {
@@ -820,29 +826,46 @@ class HandOffClientTest
     @Test
     void anOpenWriteThatNeverCompletesIsTimedOutByTheWatchdog() throws Exception
     {
-        // an OPEN far above the socket's send buffer against a server that never reads: the
-        // write blocks. 256 paths of ~3 KiB (a real file system caps a path near 4 KiB).
+        // an OPEN above what the socket buffers hold, against a server that never reads: the
+        // write blocks. 256 paths of up to 1000 bytes (macOS's PATH_MAX is 1024, and the gate
+        // hands off only files that exist); the frame is measured against this host's buffers
+        // first, so a host that would take it whole fails here instead of never blocking.
         StandInServer s = serve(Script.ending(End.NO_READ));
+        String last = "f" + (WireCodec.MAX_PATHS - 1);
         Path deep = tmp.resolve("big");
-        for (int i = 0; i < 15; i++)
+        int room = OPEN_PATH_BYTES - bytes(deep) - 1 - last.length();
+        while (room > 1)
         {
-            deep = deep.resolve("d".repeat(200));
+            int n = Math.min(200, room - 1);
+            deep = deep.resolve("d".repeat(n));
+            room -= n + 1;
         }
-        Files.createDirectories(deep);
+        Files.createDirectories(ShortTempDir.requireCreatable(deep));
         List<String> args = new ArrayList<>();
         for (int i = 0; i < WireCodec.MAX_PATHS; i++)
         {
-            Path f = deep.resolve("f" + i);
+            Path f = ShortTempDir.requireCreatable(deep.resolve("f" + i));
             Files.writeString(f, "");
             args.add(f.toString());
         }
-        assertTrue(WireCodec.open(args).length() > 700_000, "well above a socket buffer");
+        assertEquals(OPEN_PATH_BYTES - room, bytes(deep.resolve(last)), "the longest path");
+        String open = WireCodec.open(args);
+        int unwritten = StandInServer.unwrittenToANonReader(tmp, open);
+        assertTrue(unwritten >= MIN_UNWRITTEN_BYTES,
+                "this host's socket buffers take " + (open.length() + 4 - unwritten) + " of the"
+                        + " OPEN's " + (open.length() + 4) + " bytes: the write would not block");
         CompletableFuture<Outcome> client = CompletableFuture
                 .supplyAsync(() -> enterHeld(args.toArray(new String[0])));
         s.awaitHanging();
         waitForPending(4);
         assertEquals(1, scheduler.fireAll(), "the watchdog closes the channel mid-write");
         assertExtra(client.get(10, TimeUnit.SECONDS), "timeout");
+    }
+
+
+    private static int bytes(Path aPath)
+    {
+        return aPath.toString().getBytes(StandardCharsets.UTF_8).length;
     }
 
 

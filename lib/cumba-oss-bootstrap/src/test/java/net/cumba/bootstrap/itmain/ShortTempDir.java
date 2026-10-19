@@ -31,6 +31,12 @@ public final class ShortTempDir implements TempDirFactory
      */
     public static final int MAX_SOCKET_PATH_BYTES = 102;
 
+    /**
+     * The longest path a test may create for a hand-off: macOS's {@code PATH_MAX} is 1024 bytes
+     * including the terminating NUL (Linux: 4096), and the gate hands off only files that exist.
+     */
+    public static final int MAX_FILE_PATH_BYTES = 1023;
+
     /** The name prefix of every directory this factory creates. */
     public static final String PREFIX = "cb-";
 
@@ -53,6 +59,28 @@ public final class ShortTempDir implements TempDirFactory
             return tmp.toRealPath();
         }
         return Path.of(System.getProperty("java.io.tmpdir")).toRealPath();
+    }
+
+
+    /**
+     * The path itself, after checking that a Mac can create it too: at most
+     * {@value #MAX_FILE_PATH_BYTES} bytes as an absolute path.
+     *
+     * @param aPath
+     *            the path a test is about to create
+     * @return {@code aPath}
+     * @throws IllegalArgumentException
+     *             naming the path's length
+     */
+    public static Path requireCreatable(Path aPath)
+    {
+        int bytes = aPath.toAbsolutePath().toString().getBytes(StandardCharsets.UTF_8).length;
+        if (bytes > MAX_FILE_PATH_BYTES)
+        {
+            throw new IllegalArgumentException("path of " + bytes + " bytes, macOS creates at most "
+                    + MAX_FILE_PATH_BYTES + " (PATH_MAX 1024): " + aPath);
+        }
+        return aPath;
     }
 
 

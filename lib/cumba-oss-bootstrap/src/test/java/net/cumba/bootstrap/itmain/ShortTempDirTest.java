@@ -110,4 +110,22 @@ class ShortTempDirTest
                 .resolve(Endpoint.SOCKET_PREFIX + StandInServer.hex(16));
         assertEquals(deepest, ShortTempDir.requireBindable(deepest));
     }
+
+
+    @Test
+    void aPathAMacCannotCreateIsRefused()
+    {
+        // macOS's PATH_MAX is 1024 bytes with the NUL, Linux's 4096: the gap a Linux-only CI
+        // cannot see (nothing is created here)
+        Path longest = tmp.resolve("p".repeat(ShortTempDir.MAX_FILE_PATH_BYTES - bytes(tmp) - 1));
+        assertEquals(ShortTempDir.MAX_FILE_PATH_BYTES, bytes(longest));
+        assertEquals(longest, ShortTempDir.requireCreatable(longest), "the limit itself");
+        Path over = Path.of(longest + "p");
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> ShortTempDir.requireCreatable(over));
+        assertTrue(
+                e.getMessage().startsWith("path of " + (ShortTempDir.MAX_FILE_PATH_BYTES + 1)
+                        + " bytes, macOS creates at most " + ShortTempDir.MAX_FILE_PATH_BYTES),
+                e.getMessage());
+    }
 }

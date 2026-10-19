@@ -2,7 +2,9 @@ package net.cumba.bootstrap.itmain;
 
 import java.io.IOException;
 import java.net.StandardProtocolFamily;
+import java.net.StandardSocketOptions;
 import java.net.UnixDomainSocketAddress;
+import java.nio.ByteBuffer;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.channels.SocketChannel;
 import java.nio.charset.StandardCharsets;
@@ -76,6 +78,13 @@ public final class StandInServer implements AutoCloseable
             return new Script(aHelloReply, List.of(), End.ACCEPTED);
         }
     }
+
+    /**
+     * The receive buffer a {@link Script.End#NO_READ} connection asks for: as small as the system
+     * allows, so a client's write blocks early (macOS counts the receiver's buffer; Linux ignores
+     * it for a Unix stream socket and blocks on the sender's alone).
+     */
+    public static final int NO_READ_RCVBUF = 4096;
 
     private final Path instanceDir;
 
@@ -161,6 +170,47 @@ public final class StandInServer implements AutoCloseable
     }
 
 
+    /**
+     * How many bytes of {@code aText}'s frame this host's socket buffers do NOT take when the
+     * receiver never reads, measured on a probe pair set up like a {@link Script.End#NO_READ}
+     * connection: written without blocking until the channel takes no more. A blocking write of the
+     * frame blocks if and only if this is above zero.
+     *
+     * @param aDir
+     *            where the probe socket is bound (a {@link ShortTempDir} directory)
+     * @param aText
+     *            the frame's text, as {@link WireCodec#write} sends it
+     * @return the bytes left over, 0 when the whole frame fitted
+     */
+    public static int unwrittenToANonReader(Path aDir, String aText) throws IOException
+    {
+        byte[] bytes = aText.getBytes(StandardCharsets.UTF_8);
+        ByteBuffer frame = ByteBuffer.allocate(4 + bytes.length);
+        frame.putInt(bytes.length).put(bytes).flip();
+        Path socket = ShortTempDir.requireBindable(aDir.resolve(Endpoint.SOCKET_PREFIX + hex(8)));
+        try (ServerSocketChannel probe = ServerSocketChannel.open(StandardProtocolFamily.UNIX))
+        {
+            probe.bind(UnixDomainSocketAddress.of(socket));
+            try (SocketChannel client = SocketChannel.open(UnixDomainSocketAddress.of(socket));
+                    SocketChannel accepted = probe.accept())
+            {
+                accepted.setOption(StandardSocketOptions.SO_RCVBUF, NO_READ_RCVBUF);
+                client.configureBlocking(false);
+                int written = 1;
+                while (frame.hasRemaining() && written > 0)
+                {
+                    written = client.write(frame);
+                }
+                return frame.remaining();
+            }
+        }
+        finally
+        {
+            Files.deleteIfExists(socket);
+        }
+    }
+
+
     public Path socketPath()
     {
         return socketPath;
@@ -233,6 +283,10 @@ public final class StandInServer implements AutoCloseable
     {
         try (aChannel)
         {
+            if (aScript.end() == Script.End.NO_READ)
+            {
+                aChannel.setOption(StandardSocketOptions.SO_RCVBUF, NO_READ_RCVBUF);
+            }
             List<String> hello = WireCodec.lines(WireCodec.read(aChannel));
             String got = hello.size() > 1 ? hello.get(1) : "";
             hellos.add(got);
