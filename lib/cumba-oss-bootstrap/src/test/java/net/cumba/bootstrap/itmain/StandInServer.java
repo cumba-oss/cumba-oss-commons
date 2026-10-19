@@ -23,7 +23,9 @@ import net.cumba.bootstrap.instance.WireCodec;
  * Unix domain socket in a directory, writes the endpoint file as the application does (atomic
  * replace, {@code socket= token= version=}), accepts on a daemon thread and answers each connection
  * by a scripted {@link Script}. The hand-off client is pinned against it from one JVM
- * ({@code HandOffClientTest}) and from five forked ones ({@code MultiProcessHandOffTest}).
+ * ({@code HandOffClientTest}) and from five forked ones ({@code MultiProcessHandOffTest}). The
+ * socket path must be one a Mac binds too ({@link ShortTempDir#requireBindable}): the tests root
+ * their directories with {@link ShortTempDir}.
  */
 public final class StandInServer implements AutoCloseable
 {
@@ -105,7 +107,10 @@ public final class StandInServer implements AutoCloseable
      * @param aInstanceDir
      *            the instance directory (the endpoint goes there)
      * @param aSocketDir
-     *            where the socket is bound (the instance directory, or a fallback directory)
+     *            where the socket is bound (the instance directory, or a fallback directory),
+     *            inside a {@link ShortTempDir} directory
+     * @throws IllegalArgumentException
+     *             for a socket path a Mac would not bind ({@link ShortTempDir#requireBindable})
      * @param aScripts
      *            the script for the n-th connection (0-based)
      */
@@ -114,8 +119,9 @@ public final class StandInServer implements AutoCloseable
     {
         instanceDir = aInstanceDir;
         scripts = aScripts;
+        socketPath = ShortTempDir
+                .requireBindable(aSocketDir.resolve(Endpoint.SOCKET_PREFIX + hex(16)));
         Files.createDirectories(aSocketDir);
-        socketPath = aSocketDir.resolve(Endpoint.SOCKET_PREFIX + hex(16));
         token = hex(64);
         server = ServerSocketChannel.open(StandardProtocolFamily.UNIX);
         server.bind(UnixDomainSocketAddress.of(socketPath));

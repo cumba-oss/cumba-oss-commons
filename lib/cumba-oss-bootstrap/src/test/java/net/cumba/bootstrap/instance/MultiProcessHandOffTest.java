@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
 import net.cumba.bootstrap.Bootstrap;
+import net.cumba.bootstrap.itmain.ShortTempDir;
 import net.cumba.bootstrap.itmain.StandInServer;
 import net.cumba.bootstrap.itmain.StandInServerMain;
 import org.junit.jupiter.api.Test;
@@ -36,7 +37,9 @@ class MultiProcessHandOffTest
 
     private static final int STARTS = 5;
 
-    @TempDir
+    // short: the primary binds its socket in tmp/settings/instance, and a Mac binds at most
+    // ShortTempDir.MAX_SOCKET_PATH_BYTES (the stand-in checks it)
+    @TempDir(factory = ShortTempDir.class)
     Path tmp;
 
     @Test

@@ -228,11 +228,13 @@ class InstanceGateTest
     @Test
     void theSplashCloserNeverTouchesAwtWhenHeadless()
     {
-        // the contract: headless, it returns without touching AWT (and a test JVM shows no
-        // splash screen in any case, so the other branch finds none)
-        System.setProperty("java.awt.headless", "true");
+        // the contract: headless, it returns without touching AWT (SplashScreen would throw a
+        // HeadlessException); with a display, a test JVM has no splash screen, so the other
+        // branch finds none. Headless is the module's surefire and pitest setting
+        // (java.awt.headless in the pom): the JVM fixes it at the first AWT query, so neither a
+        // System.setProperty here nor an assert on GraphicsEnvironment.isHeadless() could hold
+        // on a Mac with a display once an earlier test had asked.
         assertDoesNotThrow(InstanceGate::closeSplashScreen);
-        assertTrue(java.awt.GraphicsEnvironment.isHeadless());
     }
 
 

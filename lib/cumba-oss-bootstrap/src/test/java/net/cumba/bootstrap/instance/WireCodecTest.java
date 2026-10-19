@@ -17,13 +17,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import net.cumba.bootstrap.itmain.ShortTempDir;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class WireCodecTest
 {
 
-    @TempDir
+    @TempDir(factory = ShortTempDir.class)
     Path tmp;
 
     /** An in-memory channel: what was written is what is read. */
@@ -145,7 +146,7 @@ class WireCodecTest
     @Test
     void framesRoundTripOverAUnixDomainSocket() throws Exception
     {
-        Path sock = tmp.resolve("s-codec");
+        Path sock = ShortTempDir.requireBindable(tmp.resolve("s-codec"));
         try (ServerSocketChannel server = ServerSocketChannel.open(StandardProtocolFamily.UNIX))
         {
             server.bind(UnixDomainSocketAddress.of(sock));

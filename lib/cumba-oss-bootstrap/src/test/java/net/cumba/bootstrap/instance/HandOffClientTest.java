@@ -24,6 +24,7 @@ import java.util.logging.Level;
 import net.cumba.bootstrap.instance.InstanceGate.Deps;
 import net.cumba.bootstrap.instance.InstanceGate.Kind;
 import net.cumba.bootstrap.instance.InstanceGate.Outcome;
+import net.cumba.bootstrap.itmain.ShortTempDir;
 import net.cumba.bootstrap.itmain.StandInServer;
 import net.cumba.bootstrap.itmain.StandInServer.Script;
 import net.cumba.bootstrap.itmain.StandInServer.Script.End;
@@ -104,7 +105,7 @@ class HandOffClientTest
         }
     }
 
-    @TempDir
+    @TempDir(factory = ShortTempDir.class)
     Path tmp;
 
     private Path scope;
@@ -582,7 +583,8 @@ class HandOffClientTest
     {
         // not an EOF, not a time-out: a reply whose length prefix is over the cap. The attempt
         // counts as a failed connection, so the lock is tried - here free: PRIMARY
-        Path socket = instanceDir.resolve(Endpoint.SOCKET_PREFIX + "raw");
+        Path socket = ShortTempDir
+                .requireBindable(instanceDir.resolve(Endpoint.SOCKET_PREFIX + "raw"));
         try (ServerSocketChannel raw = ServerSocketChannel.open(StandardProtocolFamily.UNIX))
         {
             raw.bind(UnixDomainSocketAddress.of(socket));

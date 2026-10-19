@@ -168,6 +168,12 @@
                     <systemPropertyVariables combine.children="append">
                         <user.home>${project.build.directory}/test-home</user.home>
                         <realUserHome>${user.home}</realUserHome>
+                        <!--
+                            Headless from the start: the JVM fixes headlessness at the first AWT
+                            query, so a test cannot switch it later (on a Mac with a display it
+                            stayed false). Repeated for the pitest minions below.
+                        -->
+                        <java.awt.headless>true</java.awt.headless>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>
@@ -195,10 +201,11 @@
                         <groupId>org.pitest</groupId>
                         <artifactId>pitest-maven</artifactId>
                         <configuration>
-                            <!-- The home redirect for the minions (see surefire above). -->
+                            <!-- The home redirect and headless for the minions (see surefire above). -->
                             <jvmArgs combine.children="append">
                                 <jvmArg>-Duser.home=${project.build.directory}/test-home</jvmArg>
                                 <jvmArg>-DrealUserHome=${user.home}</jvmArg>
+                                <jvmArg>-Djava.awt.headless=true</jvmArg>
                             </jvmArgs>
                         </configuration>
                     </plugin>
