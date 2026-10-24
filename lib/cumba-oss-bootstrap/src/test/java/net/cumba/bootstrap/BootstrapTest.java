@@ -36,6 +36,11 @@ class BootstrapTest
 
     private Path conf;
 
+    /** What the code under test reported on its error stream. */
+    private final ByteArrayOutputStream errBytes = new ByteArrayOutputStream();
+
+    private final PrintStream err = new PrintStream(errBytes, true, StandardCharsets.UTF_8);
+
     @BeforeEach
     void setUp() throws URISyntaxException, IOException
     {
@@ -120,9 +125,10 @@ class BootstrapTest
     void errorDialogIsOffUnlessTheLauncherOptsIn()
     {
         List<String> shown = new ArrayList<>();
-        assertFalse(Bootstrap.showErrorDialogIfEnabled("boom", _ -> null, () -> false, shown::add));
-        assertFalse(
-                Bootstrap.showErrorDialogIfEnabled("boom", _ -> "false", () -> false, shown::add));
+        assertFalse(Bootstrap.showErrorDialogIfEnabled("boom", _ -> null, () -> false, shown::add,
+                err));
+        assertFalse(Bootstrap.showErrorDialogIfEnabled("boom", _ -> "false", () -> false,
+                shown::add, err));
         assertTrue(shown.isEmpty());
     }
 
@@ -132,7 +138,7 @@ class BootstrapTest
     {
         List<String> shown = new ArrayList<>();
         UnaryOperator<String> sys = k -> Bootstrap.ERROR_DIALOG_PROPERTY.equals(k) ? "true" : null;
-        assertTrue(Bootstrap.showErrorDialogIfEnabled("boom", sys, () -> false, shown::add));
+        assertTrue(Bootstrap.showErrorDialogIfEnabled("boom", sys, () -> false, shown::add, err));
         assertEquals(List.of("boom"), shown);
     }
 
@@ -141,34 +147,116 @@ class BootstrapTest
     void errorDialogIsNotShownHeadless()
     {
         List<String> shown = new ArrayList<>();
-        assertFalse(
-                Bootstrap.showErrorDialogIfEnabled("boom", _ -> "true", () -> true, shown::add));
+        assertFalse(Bootstrap.showErrorDialogIfEnabled("boom", _ -> "true", () -> true, shown::add,
+                err));
         assertTrue(shown.isEmpty());
     }
 
 
-    // originalErr is the JVM's stderr, restored here, never ours to close
-    @SuppressWarnings("PMD.CloseResource")
     @Test
     void aFailingDialogNeverEscapes()
     {
-        // and says so on stderr, beside the failure it could not show
-        PrintStream originalErr = System.err;
-        ByteArrayOutputStream err = new ByteArrayOutputStream();
-        try (PrintStream capture = new PrintStream(err, true, StandardCharsets.UTF_8))
+        // and says so on the error stream, beside the failure it could not show
+        assertFalse(Bootstrap.showErrorDialogIfEnabled("boom", _ -> "true", () -> false, _ ->
         {
-            System.setErr(capture);
-            assertFalse(Bootstrap.showErrorDialogIfEnabled("boom", _ -> "true", () -> false, _ ->
-            {
-                throw new UnsatisfiedLinkError("no awt");
-            }));
-        }
-        finally
+            throw new UnsatisfiedLinkError("no awt");
+        }, err));
+        assertEquals(
+                "bootstrap: cannot show the error dialog: java.lang.UnsatisfiedLinkError:"
+                        + " no awt" + System.lineSeparator(),
+                errBytes.toString(StandardCharsets.UTF_8));
+    }
+
+
+    /** The message {@link Bootstrap#run} fails with for a missing config. */
+    private String missingConfigFailure(UnaryOperator<String> sys)
+    {
+        return assertThrows(BootstrapException.class,
+                () -> Bootstrap.run(new String[] {}, getClass().getProtectionDomain(), sys))
+                        .getMessage();
+    }
+
+
+    @Test
+    void launchReportsALauncherFailureOnTheErrorStreamWithExitCodeTwo() throws Exception
+    {
+        Path missing = tmp.resolve("nope.conf");
+        UnaryOperator<String> sys = key -> ConfigLocator.CONFIG_OVERRIDE_PROPERTY.equals(key)
+                ? missing.toString()
+                : null;
+        List<String> shown = new ArrayList<>();
+        String failure = missingConfigFailure(sys);
+
+        int rc = Bootstrap.launch(new String[] {}, getClass().getProtectionDomain(), sys, err,
+                () -> false, shown::add);
+
+        assertEquals(2, rc, "the documented exit status of a launcher-side failure");
+        assertEquals("bootstrap: " + failure + System.lineSeparator(),
+                errBytes.toString(StandardCharsets.UTF_8));
+        assertTrue(failure.contains("not found"), failure);
+        assertTrue(shown.isEmpty(), "no dialog unless the launcher opts in");
+    }
+
+
+    @Test
+    void launchShowsTheFailureInTheOptedInDialog() throws Exception
+    {
+        Path missing = tmp.resolve("nope.conf");
+        UnaryOperator<String> sys = key -> switch (key)
         {
-            System.setErr(originalErr);
-        }
-        assertEquals("bootstrap: cannot show the error dialog: java.lang.UnsatisfiedLinkError:"
-                + " no awt" + System.lineSeparator(), err.toString(StandardCharsets.UTF_8));
+        case ConfigLocator.CONFIG_OVERRIDE_PROPERTY -> missing.toString();
+        case Bootstrap.ERROR_DIALOG_PROPERTY -> "true";
+        default -> null;
+        };
+        List<String> shown = new ArrayList<>();
+        String failure = missingConfigFailure(sys);
+
+        assertEquals(2, Bootstrap.launch(new String[] {}, getClass().getProtectionDomain(), sys,
+                err, () -> false, shown::add));
+        assertEquals(List.of(failure), shown);
+        assertEquals("bootstrap: " + failure + System.lineSeparator(),
+                errBytes.toString(StandardCharsets.UTF_8));
+    }
+
+
+    @Test
+    void aDialogThatFailsInLaunchKeepsTheFailureAndTheExitCode() throws Exception
+    {
+        Path missing = tmp.resolve("nope.conf");
+        UnaryOperator<String> sys = key -> switch (key)
+        {
+        case ConfigLocator.CONFIG_OVERRIDE_PROPERTY -> missing.toString();
+        case Bootstrap.ERROR_DIALOG_PROPERTY -> "true";
+        default -> null;
+        };
+        String failure = missingConfigFailure(sys);
+
+        assertEquals(2, Bootstrap.launch(new String[] {}, getClass().getProtectionDomain(), sys,
+                err, () -> false, _ ->
+                {
+                    throw new IllegalStateException("no dialog");
+                }));
+        assertEquals("bootstrap: " + failure + System.lineSeparator()
+                + "bootstrap: cannot show the error dialog: java.lang.IllegalStateException:"
+                + " no dialog" + System.lineSeparator(), errBytes.toString(StandardCharsets.UTF_8));
+    }
+
+
+    @Test
+    void launchReturnsZeroWhenTheTargetRan() throws Exception
+    {
+        UnaryOperator<String> sys = key -> ConfigLocator.CONFIG_OVERRIDE_PROPERTY.equals(key)
+                ? conf.toString()
+                : null;
+        assertEquals(0, Bootstrap.launch(new String[]
+        {
+                "q"
+        }, getClass().getProtectionDomain(), sys, err, () -> false, _ ->
+        {
+            throw new AssertionError("no dialog on success");
+        }));
+        assertTrue(Files.readAllLines(out).contains("args=q"));
+        assertEquals("", errBytes.toString(StandardCharsets.UTF_8));
     }
 
 
@@ -225,7 +313,7 @@ class BootstrapTest
                     m -> Bootstrap.showErrorDialog(m, _ ->
                     {
                         throw new InterruptedException();
-                    })));
+                    }), err));
         }
         finally
         {
