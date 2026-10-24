@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
@@ -37,7 +38,9 @@ import org.junit.jupiter.api.io.TempDir;
 /**
  * The hand-off client against a stand-in v1 server over a real Unix domain socket, every decision
  * on the fake clock, the lock on a scripted probe, the directory checks on a fake, the watchdog on
- * a manual scheduler: no real sleep anywhere.
+ * a manual scheduler: no real sleep anywhere. (Two cap tests swap in a real watchdog with a short
+ * deadline, a backstop that never fires on a correct client; see
+ * {@link #enterHeldWithAShortReadTimeout}.)
  */
 // the stand-in servers are closed in tearDown or by their try-with-resources
 @SuppressWarnings("PMD.CloseResource")
@@ -53,6 +56,12 @@ class HandOffClientTest
 
     /** What the blocked-OPEN test leaves unwritten at least (Linux, measured: about 36 KiB). */
     private static final int MIN_UNWRITTEN_BYTES = 16 * 1024;
+
+    /**
+     * The real deadline of {@link #enterHeldWithAShortReadTimeout}: far above the stand-in server's
+     * immediate replies, below Pitest's default time-out (4 s plus the test's own time).
+     */
+    private static final long SHORT_READ_TIMEOUT_MILLIS = 2_000;
 
     /** A lock probe answering a script of statuses, the last one repeated. */
     static final class ScriptedLock implements LockProbe
@@ -180,6 +189,38 @@ class HandOffClientTest
     }
 
 
+    /**
+     * {@link #enterHeld} with a real watchdog of a short deadline in place of the manual one. For a
+     * test whose server hangs after its replies: the client must decide before it reads past them,
+     * and a client that reads on (a broken cap) is closed after {@link #SHORT_READ_TIMEOUT_MILLIS}
+     * and fails the test at once - with the manual watchdog it would block until a time-out of the
+     * test runner (Pitest then reports the mutant TIMED_OUT or KILLED by test order and load).
+     */
+    private Outcome enterHeldWithAShortReadTimeout(String... aArgs)
+    {
+        ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(1, r ->
+        {
+            Thread t = new Thread(r, "test-watchdog");
+            t.setDaemon(true);
+            return t;
+        });
+        timer.setRemoveOnCancelPolicy(true);
+        try
+        {
+            CloseWatchdog watchdog = new CloseWatchdog((task, delay) -> timer.schedule(task,
+                    Math.min(delay, SHORT_READ_TIMEOUT_MILLIS), TimeUnit.MILLISECONDS));
+            return InstanceGate.enter(scope, aArgs, tmp,
+                    new Deps(clock, new ScriptedLock(LockProbe.Status.HELD), dirCheck,
+                            Platform.LINUX, aPid -> new ForegroundGrant.Result(1, 0), watchdog,
+                            splashClosed::incrementAndGet));
+        }
+        finally
+        {
+            timer.shutdownNow();
+        }
+    }
+
+
     private StandInServer serve(Function<Integer, Script> aScripts) throws IOException
     {
         server = new StandInServer(instanceDir, instanceDir, aScripts);
@@ -249,7 +290,7 @@ class HandOffClientTest
     {
         clock.stepPerReading(30_000);
         serve(Script.ending(End.HANG, BUSY_STARTING, BUSY_STARTING, BUSY_STARTING));
-        assertExtra(enterHeld(file1.toString()), "start-cap");
+        assertExtra(enterHeldWithAShortReadTimeout(file1.toString()), "start-cap");
         log.assertLogged(Level.INFO, "the primary did not finish starting within "
                 + HandOffClient.START_CAP_MILLIS + " ms");
         log.assertLogged(Level.INFO, "no hand-off (start-cap); starting as a separate instance");
@@ -273,7 +314,7 @@ class HandOffClientTest
         clock.stepPerReading(30_000);
         serve(Script.ending(End.HANG, WireCodec.BUSY, WireCodec.BUSY + "\nWHATEVER",
                 WireCodec.BUSY));
-        assertExtra(enterHeld(file1.toString()), "start-cap");
+        assertExtra(enterHeldWithAShortReadTimeout(file1.toString()), "start-cap");
     }
 
 
