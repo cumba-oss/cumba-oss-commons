@@ -1,13 +1,18 @@
 package net.cumba.bootstrap.instance;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.ByteBuffer;
+import java.nio.MappedByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
+import java.nio.channels.ReadableByteChannel;
+import java.nio.channels.WritableByteChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -97,6 +102,172 @@ class InstanceLockTest
         Path lockFile = tmp.resolve("new").resolve("deeper").resolve("instance.lock");
         assertEquals(LockProbe.Status.ACQUIRED, new InstanceLock().tryLock(lockFile));
         assertTrue(Files.isRegularFile(lockFile), "created with its parents");
+    }
+
+    /**
+     * An open channel whose {@code tryLock} fails with an {@link IOException} (a file system that
+     * opens the file but cannot lock it), and that counts its closes; optionally the close fails
+     * too. Every other operation is out of scope.
+     */
+    private static final class LockFailingChannel extends FileChannel
+    {
+
+        private final boolean closeFails;
+
+        int closes;
+
+        LockFailingChannel(boolean aCloseFails)
+        {
+            closeFails = aCloseFails;
+        }
+
+
+        @Override
+        public FileLock tryLock(long aPosition, long aSize, boolean aShared) throws IOException
+        {
+            throw new IOException("locking not supported here");
+        }
+
+
+        @Override
+        protected void implCloseChannel() throws IOException
+        {
+            closes++;
+            if (closeFails)
+            {
+                throw new IOException("close failed too");
+            }
+        }
+
+
+        @Override
+        public int read(ByteBuffer aDst)
+        {
+            throw new UnsupportedOperationException();
+        }
+
+
+        @Override
+        public long read(ByteBuffer[] aDsts, int aOffset, int aLength)
+        {
+            throw new UnsupportedOperationException();
+        }
+
+
+        @Override
+        public int write(ByteBuffer aSrc)
+        {
+            throw new UnsupportedOperationException();
+        }
+
+
+        @Override
+        public long write(ByteBuffer[] aSrcs, int aOffset, int aLength)
+        {
+            throw new UnsupportedOperationException();
+        }
+
+
+        @Override
+        public long position()
+        {
+            throw new UnsupportedOperationException();
+        }
+
+
+        @Override
+        public FileChannel position(long aNewPosition)
+        {
+            throw new UnsupportedOperationException();
+        }
+
+
+        @Override
+        public long size()
+        {
+            throw new UnsupportedOperationException();
+        }
+
+
+        @Override
+        public FileChannel truncate(long aSize)
+        {
+            throw new UnsupportedOperationException();
+        }
+
+
+        @Override
+        public void force(boolean aMetaData)
+        {
+            throw new UnsupportedOperationException();
+        }
+
+
+        @Override
+        public long transferTo(long aPosition, long aCount, WritableByteChannel aTarget)
+        {
+            throw new UnsupportedOperationException();
+        }
+
+
+        @Override
+        public long transferFrom(ReadableByteChannel aSrc, long aPosition, long aCount)
+        {
+            throw new UnsupportedOperationException();
+        }
+
+
+        @Override
+        public int read(ByteBuffer aDst, long aPosition)
+        {
+            throw new UnsupportedOperationException();
+        }
+
+
+        @Override
+        public int write(ByteBuffer aSrc, long aPosition)
+        {
+            throw new UnsupportedOperationException();
+        }
+
+
+        @Override
+        public MappedByteBuffer map(MapMode aMode, long aPosition, long aSize)
+        {
+            throw new UnsupportedOperationException();
+        }
+
+
+        @Override
+        public FileLock lock(long aPosition, long aSize, boolean aShared)
+        {
+            throw new UnsupportedOperationException();
+        }
+    }
+
+    @Test
+    void anOpenChannelWhoseLockFailsIsClosedAndTheLockUnsupported()
+    {
+        LockFailingChannel channel = new LockFailingChannel(false);
+        try (LogCapture log = LogCapture.on(InstanceLock.class))
+        {
+            assertEquals(LockProbe.Status.UNSUPPORTED,
+                    new InstanceLock(_ -> channel).tryLock(tmp.resolve("instance.lock")));
+            log.assertLogged(Level.INFO, "(java.io.IOException: locking not supported here)");
+        }
+        assertEquals(1, channel.closes, "the failed channel is never kept, so it is closed");
+        assertFalse(channel.isOpen());
+    }
+
+
+    @Test
+    void aChannelThatAlsoFailsToCloseStillAnswersUnsupported()
+    {
+        LockFailingChannel channel = new LockFailingChannel(true);
+        assertEquals(LockProbe.Status.UNSUPPORTED,
+                new InstanceLock(_ -> channel).tryLock(tmp.resolve("instance.lock")),
+                "the close failure is swallowed: the start goes on as a separate instance");
+        assertEquals(1, channel.closes);
     }
 
 

@@ -36,6 +36,36 @@ public final class InstanceLock implements LockProbe
     /** Channels of overlapping probes, kept open on purpose (see the class comment). */
     private static final List<FileChannel> OVERLAPPING = new ArrayList<>();
 
+    /** Opens the lock file's channel: a seam, so a test can hand in a channel that fails. */
+    @FunctionalInterface
+    interface ChannelOpener
+    {
+
+        FileChannel open(Path aLockFile) throws IOException;
+    }
+
+    private final ChannelOpener opener;
+
+    /** The real lock: the channel is opened read-write, the file created if missing. */
+    public InstanceLock()
+    {
+        this(aLockFile -> FileChannel.open(aLockFile, StandardOpenOption.CREATE,
+                StandardOpenOption.READ, StandardOpenOption.WRITE));
+    }
+
+
+    /**
+     * A lock whose channel comes from {@code aOpener} (a test seam).
+     *
+     * @param aOpener
+     *            opens the lock file's channel
+     */
+    InstanceLock(ChannelOpener aOpener)
+    {
+        opener = aOpener;
+    }
+
+
     // The channel and the lock are held for the JVM's life by design (the class comment).
     @SuppressWarnings("PMD.CloseResource")
     @Override
@@ -49,8 +79,7 @@ public final class InstanceLock implements LockProbe
             {
                 Files.createDirectories(parent);
             }
-            channel = FileChannel.open(aLockFile, StandardOpenOption.CREATE,
-                    StandardOpenOption.READ, StandardOpenOption.WRITE);
+            channel = opener.open(aLockFile);
             FileLock lock;
             try
             {
