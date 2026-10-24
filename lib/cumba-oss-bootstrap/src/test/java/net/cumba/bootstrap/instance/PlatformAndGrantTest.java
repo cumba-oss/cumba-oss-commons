@@ -1,12 +1,15 @@
 package net.cumba.bootstrap.instance;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 
 class PlatformAndGrantTest
 {
@@ -38,5 +41,16 @@ class PlatformAndGrantTest
         // user32.dll, so the call throws - which the client logs and survives
         assumeTrue(Platform.current() != Platform.WINDOWS);
         assertThrows(ForegroundGrant.NativeCallException.class, () -> windows.allow(1));
+    }
+
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    void theWindowsGrantAnswersTheNativeCall() throws Exception
+    {
+        // user32.dll exists here: the call is made and its BOOL / GetLastError come back. Only a
+        // Windows run executes this; the Linux build hosts skip it (and never cover the lambda).
+        assertNotNull(
+                ForegroundGrant.forPlatform(Platform.WINDOWS).allow(ProcessHandle.current().pid()));
     }
 }
