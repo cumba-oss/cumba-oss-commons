@@ -4,7 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import java.awt.GraphicsEnvironment;
+import java.awt.HeadlessException;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -249,6 +252,20 @@ class BootstrapTest
         List<Runnable> tasks = new ArrayList<>();
         Bootstrap.showErrorDialog("boom", tasks::add);
         assertEquals(1, tasks.size(), "exactly one task; it is not run headless here");
+    }
+
+
+    @Test
+    void theDialogTaskBuildsTheDialogWhichAHeadlessJvmRefuses()
+    {
+        // With a display the task would show a modal dialog and wait for a click.
+        assumeTrue(GraphicsEnvironment.isHeadless(), "needs a headless JVM");
+        List<Runnable> tasks = new ArrayList<>();
+        Bootstrap.showErrorDialog("boom", tasks::add);
+        assertEquals(1, tasks.size());
+        // The task creates the dialog; AWT refuses a window without a display, which
+        // showErrorDialogIfEnabled then reports as "not shown".
+        assertThrows(HeadlessException.class, tasks.get(0)::run);
     }
 
 
