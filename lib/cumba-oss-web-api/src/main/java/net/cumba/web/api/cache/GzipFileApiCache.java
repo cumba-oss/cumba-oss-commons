@@ -67,7 +67,7 @@ public class GzipFileApiCache extends FileApiCache
     @Override
     protected Optional<byte[]> readCacheFile(Path aCacheFile) throws IOException
     {
-        try (InputStream fis = Files.newInputStream(aCacheFile);
+        try (InputStream fis = openRawCacheFile(aCacheFile);
                 GZIPInputStream gis = new GZIPInputStream(fis))
         {
             return Optional.of(gis.readAllBytes());
@@ -78,7 +78,7 @@ public class GzipFileApiCache extends FileApiCache
     @Override
     protected InputStream openCacheFileStream(Path aCacheFile) throws IOException
     {
-        InputStream fis = Files.newInputStream(aCacheFile);
+        InputStream fis = openRawCacheFile(aCacheFile);
         try
         {
             return new GZIPInputStream(fis);
@@ -98,6 +98,23 @@ public class GzipFileApiCache extends FileApiCache
             }
             throw aFailure;
         }
+    }
+
+
+    /**
+     * Opens the stored, still compressed bytes of a cache file; both readers of this class open the
+     * file here. The default is {@link Files#newInputStream}; a subclass may supply another stream
+     * (a test, one whose {@code close()} fails).
+     *
+     * @param aCacheFile
+     *            the cache file
+     * @return the raw stream, owned by the caller
+     * @throws IOException
+     *             if the file cannot be opened
+     */
+    protected InputStream openRawCacheFile(Path aCacheFile) throws IOException
+    {
+        return Files.newInputStream(aCacheFile);
     }
 
 

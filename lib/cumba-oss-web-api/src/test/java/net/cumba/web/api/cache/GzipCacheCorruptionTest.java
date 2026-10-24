@@ -5,11 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -107,6 +111,40 @@ class GzipCacheCorruptionTest
             // the descriptor was closed while listing (the listing's own one, say)
             return aFd;
         }
+    }
+
+
+    @Test
+    void aCloseThatFailsAfterTheHeaderCheckIsKeptAsSuppressed(@TempDir Path aDir)
+    {
+        IOException closeFailure = new IOException("close failed too");
+        List<String> closed = new ArrayList<>();
+        GzipFileApiCache cache = new GzipFileApiCache(aDir, ".json", null)
+        {
+
+            @Override
+            protected InputStream openRawCacheFile(Path aCacheFile)
+            {
+                return new ByteArrayInputStream("not gzip".getBytes(StandardCharsets.UTF_8))
+                {
+
+                    @Override
+                    public void close() throws IOException
+                    {
+                        closed.add(aCacheFile.getFileName().toString());
+                        throw closeFailure;
+                    }
+                };
+            }
+        };
+        Path body = aDir.resolve(cache.toCacheFileName("/p"));
+
+        IOException failure = assertThrows(IOException.class,
+                () -> cache.openCacheFileStream(body));
+        assertEquals(List.of(body.getFileName().toString()), closed,
+                "the raw stream is closed once");
+        assertEquals(List.of(closeFailure), Arrays.asList(failure.getSuppressed()),
+                "the header failure is what surfaces, the close failure rides along");
     }
 
 
