@@ -11,11 +11,21 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-// An interner is tested by identity: each test needs distinct String instances of equal
-// content, which only new String(...) guarantees (a literal is itself interned by the JVM).
-@SuppressWarnings("PMD.StringInstantiation")
 class StringInternerTest
 {
+
+    /**
+     * A new String instance with the given content, never the pooled literal: an interner is tested
+     * by identity, so each test needs distinct instances of equal content.
+     */
+    // new String(String) is the subject: only it guarantees a distinct instance of equal content
+    // (a literal is itself interned by the JVM).
+    @SuppressWarnings("PMD.StringInstantiation")
+    private static String distinct(String aContent)
+    {
+        return new String(aContent);
+    }
+
 
     @Test
     void intern_null_returnsNull()
@@ -37,8 +47,8 @@ class StringInternerTest
     void intern_equalContentDistinctInstances_returnsSameCanonical()
     {
         // Two distinct String objects with equal content; the interner must collapse them.
-        String a = new String("subject");
-        String b = new String("subject");
+        String a = distinct("subject");
+        String b = distinct("subject");
         assertNotSame(a, b);
 
         StringInterner si = new StringInterner();
@@ -68,8 +78,8 @@ class StringInternerTest
     @Test
     void global_dedupsProcessWide()
     {
-        String first = StringInterner.global(new String("global-token"));
-        String second = StringInterner.global(new String("global-token"));
+        String first = StringInterner.global(distinct("global-token"));
+        String second = StringInterner.global(distinct("global-token"));
         assertSame(first, second);
         assertEquals("global-token", first);
     }
@@ -102,8 +112,8 @@ class StringInternerTest
         })
         {
             StringInterner si = new StringInterner(requested);
-            String a = new String("shard-test");
-            String b = new String("shard-test");
+            String a = distinct("shard-test");
+            String b = distinct("shard-test");
             assertSame(si.intern(a), si.intern(b),
                     "interner with requested shard count " + requested + " must dedup");
         }
@@ -125,7 +135,7 @@ class StringInternerTest
         // Re-interning equal content (distinct String instances) returns the same canonical refs.
         for (int i = 0; i < n; i++)
         {
-            assertSame(canonical[i], si.intern(new String("value-" + i)));
+            assertSame(canonical[i], si.intern(distinct("value-" + i)));
         }
     }
 
@@ -143,7 +153,7 @@ class StringInternerTest
         StringInterner si = new StringInterner(4);
         for (int i = 0; i < 10_000; i++)
         {
-            si.intern(new String("ephemeral-" + i));
+            si.intern(distinct("ephemeral-" + i));
         }
         for (int i = 0; i < 5; i++)
         {
@@ -152,8 +162,8 @@ class StringInternerTest
         }
         assertTrue(si.size() >= 0);
         // A freshly interned, still-referenced string remains canonical after the churn.
-        String pinned = si.intern(new String("pinned"));
-        assertSame(pinned, si.intern(new String("pinned")));
+        String pinned = si.intern(distinct("pinned"));
+        assertSame(pinned, si.intern(distinct("pinned")));
     }
 
     // ==================== merged from the internal twin, 2026-09-20 ====================
