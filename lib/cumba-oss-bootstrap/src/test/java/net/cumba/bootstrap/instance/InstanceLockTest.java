@@ -245,6 +245,8 @@ class InstanceLockTest
         }
     }
 
+    // the code under test closes the channel: that is what the test asserts
+    @SuppressWarnings("PMD.CloseResource")
     @Test
     void anOpenChannelWhoseLockFailsIsClosedAndTheLockUnsupported()
     {
@@ -260,6 +262,8 @@ class InstanceLockTest
     }
 
 
+    // the code under test closes the channel: that is what the test asserts
+    @SuppressWarnings("PMD.CloseResource")
     @Test
     void aChannelThatAlsoFailsToCloseStillAnswersUnsupported()
     {
