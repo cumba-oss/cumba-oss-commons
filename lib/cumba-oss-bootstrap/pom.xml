@@ -65,7 +65,7 @@
             -Djacoco.line.coverage on the command line; a CLI -D clobbers every module at once.
         -->
         <pitest.mutation.target>94</pitest.mutation.target>
-        <pitest.coverage.target>92</pitest.coverage.target>
+        <pitest.coverage.target>93</pitest.coverage.target>
         <pitest.test.strength.target>96</pitest.test.strength.target>
 
         <!--
