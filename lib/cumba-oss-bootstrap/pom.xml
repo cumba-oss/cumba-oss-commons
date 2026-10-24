@@ -57,7 +57,8 @@
             test-strength floor of 0 cannot fail at any score, so the glob and blank-entry tests
             that guard the ported classpath fixes would hold nothing in place.
 
-            Each floor is the measured figure minus about two points. ⚠ pitest scores
+            Each floor is the measured figure minus two, rounded down, unless the current
+            floor is already higher (it is kept, never lowered). ⚠ pitest scores
             TIMED_OUT and RUN_ERROR as kills, so the honest KILLED-only rate is the one
             to reason about, and the floors are set against it. Pitest compares the score to two decimals (thresholdPrecision 2, TS-Q2).
 
