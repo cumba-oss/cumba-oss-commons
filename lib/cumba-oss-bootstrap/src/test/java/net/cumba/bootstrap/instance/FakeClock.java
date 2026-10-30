@@ -22,9 +22,19 @@ final class FakeClock implements Clock
     /** Clock readings in a row without a {@link #sleep}: a polling loop that never pauses. */
     static final long MAX_READINGS_WITHOUT_SLEEP = 10_000;
 
-    /** Pauses in all: ten times the longest window (the start cap) in retry steps. */
-    static final long MAX_SLEEPS = 10
-            * (HandOffClient.START_CAP_MILLIS / HandOffClient.RETRY_MILLIS);
+    /** How far above the most pauses a correct client can make {@link #MAX_SLEEPS} lies. */
+    static final long SLEEP_HEADROOM = 3;
+
+    /**
+     * Pauses in all: {@link #SLEEP_HEADROOM} times the most a correct client can make. Only the
+     * waits that pause count: per round the start window or the connect window (whichever is
+     * longer), then the lock wait, each in retry steps, for at most {@code MAX_ROUNDS} rounds. The
+     * start cap is not one of them: the reply loop it bounds never pauses.
+     */
+    static final long MAX_SLEEPS = SLEEP_HEADROOM * HandOffClient.MAX_ROUNDS
+            * (Math.max(HandOffClient.START_WINDOW_MILLIS, HandOffClient.CONNECT_WINDOW_MILLIS)
+                    + HandOffClient.LOCK_WAIT_MILLIS)
+            / HandOffClient.RETRY_MILLIS;
 
     private final AtomicLong nanos = new AtomicLong(1_000_000_000L);
 
