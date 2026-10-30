@@ -33,6 +33,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
@@ -580,6 +582,8 @@ class HandOffClientTest
 
 
     @Test
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "Windows refuses CR and LF in a file name:"
+            + " InstanceGate.pathsOf drops such an argument at resolve, before the frame")
     void aPathWithALineBreakIsNeverSent() throws Exception
     {
         // review LOW 4: the frame splits on \n and strips a trailing \r, so such a path would
@@ -865,6 +869,8 @@ class HandOffClientTest
 
 
     @Test
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "Windows' AF_UNIX buffers take the whole"
+            + " largest OPEN (256158 of 256158 bytes, measured 2026-10-30): the write never blocks")
     void anOpenWriteThatNeverCompletesIsTimedOutByTheWatchdog() throws Exception
     {
         // an OPEN above what the socket buffers hold, against a server that never reads: the

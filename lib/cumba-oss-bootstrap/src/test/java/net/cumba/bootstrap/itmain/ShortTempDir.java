@@ -1,5 +1,6 @@
 package net.cumba.bootstrap.itmain;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
@@ -109,9 +110,9 @@ public final class ShortTempDir implements TempDirFactory
         if (!absolute.startsWith(base) || absolute.getNameCount() <= base.getNameCount() + 1
                 || !absolute.getName(base.getNameCount()).toString().startsWith(PREFIX))
         {
-            throw new IllegalArgumentException(
-                    "socket path outside a ShortTempDir directory (" + base.resolve(PREFIX + "*")
-                            + "): " + aSocket + " - short here by chance, too long on a Mac");
+            throw new IllegalArgumentException("socket path outside a ShortTempDir directory ("
+                    + base + File.separator + PREFIX + "*" + "): " + aSocket
+                    + " - short here by chance, too long on a Mac");
         }
         return aSocket;
     }
