@@ -1,12 +1,17 @@
 package net.cumba.datatable.help;
 
 import java.io.File;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URLConnection;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.util.function.Function;
 import java.util.zip.GZIPInputStream;
 
 import org.jspecify.annotations.Nullable;
@@ -50,7 +55,10 @@ public final class URIHelper
 
 
     /**
-     * Converts a {@code file:} URI to a {@link File}, dropping any fragment first.
+     * Converts a {@code file:} URI to a {@link File}, dropping any fragment first. A URI with a
+     * host ({@code file://HOST/share/x}) is mapped through {@code Path.of(uri)}: on Windows that is
+     * the UNC path {@code \\HOST\share\x}, also for {@code localhost}; where {@code Path.of}
+     * refuses the host (Linux, macOS) the result is today's {@link File#File(URI)} refusal.
      *
      * @param aUri
      *            the URI; may be {@code null}.
@@ -58,9 +66,19 @@ public final class URIHelper
      *         {@code file} (case-insensitive).
      * @throws IllegalArgumentException
      *             if the {@code file:} URI cannot name a local file (see {@link File#File(URI)}),
-     *             e.g. it has an authority or a query.
+     *             e.g. it has a query, or an authority this platform cannot map.
      */
     public static @Nullable File asFile(@Nullable URI aUri)
+    {
+        return asFile(aUri, Path::of);
+    }
+
+
+    /**
+     * Visible for tests: {@link #asFile(URI)} with the host route's resolver injected (the public
+     * form passes {@code Path::of}).
+     */
+    static @Nullable File asFile(@Nullable URI aUri, Function<URI, Path> aResolver)
     {
         if (aUri == null)
         {
@@ -69,6 +87,11 @@ public final class URIHelper
         if (!"file".equalsIgnoreCase(aUri.getScheme()))
         {
             return null;
+        }
+        Path hostPath = hostPath(aUri, aResolver);
+        if (hostPath != null)
+        {
+            return hostPath.toFile();
         }
         if (!CDT.isEmptyOrNull(aUri.getFragment()))
         {
@@ -105,6 +128,15 @@ public final class URIHelper
      * ignores the header is read as before. {@code file:} and {@code jar:} are read raw — a
      * {@code .gz} file on disk is not decoded.
      * </p>
+     * <p>
+     * A {@code file:} URI with a host ({@code file://HOST/share/x}, a Windows UNC path, incl.
+     * {@code localhost}) is opened through {@code Path.of(uri)} when that accepts it (Windows),
+     * which keeps the host, where {@code URLConnection} drops {@code localhost} or refuses another
+     * host as "non-local". The {@code #fragment} is dropped first, and a missing file is a
+     * {@link FileNotFoundException} {@code "<path> (not
+     * found)"}. Where {@code Path.of} refuses the host (Linux, macOS), and for every URI without
+     * one, the route above is unchanged.
+     * </p>
      *
      * @param aUri
      *            the location to read.
@@ -114,6 +146,32 @@ public final class URIHelper
      */
     public static InputStream openStream(URI aUri) throws IOException
     {
+        return openStream(aUri, Path::of);
+    }
+
+
+    /**
+     * Visible for tests: {@link #openStream(URI)} with the host route's resolver injected (the
+     * public form passes {@code Path::of}), so the route can be driven on a platform whose
+     * {@code Path.of} refuses every host.
+     */
+    static InputStream openStream(URI aUri, Function<URI, Path> aResolver) throws IOException
+    {
+        Path hostPath = hostPath(aUri, aResolver);
+        if (hostPath != null)
+        {
+            try
+            {
+                return Files.newInputStream(hostPath);
+            }
+            catch (NoSuchFileException e)
+            {
+                FileNotFoundException notFound = new FileNotFoundException(
+                        hostPath + " (not found)");
+                notFound.initCause(e);
+                throw notFound;
+            }
+        }
         URLConnection connection = aUri.toURL().openConnection();
         connection.setUseCaches(false);
         if (connection instanceof HttpURLConnection http)
@@ -122,6 +180,31 @@ public final class URIHelper
             return decode(http.getInputStream(), http.getContentEncoding());
         }
         return connection.getInputStream();
+    }
+
+
+    /**
+     * The path of a {@code file:} URI with a host, or {@code null} when the URI takes the
+     * {@code URLConnection} route: not {@code file:}, no host, or a host {@code aResolver} refuses
+     * ({@code Path.of} throws {@link IllegalArgumentException} — {@code InvalidPathException} is
+     * one — for every host off Windows, and for some forms on it). The fragment is dropped first:
+     * {@code Path.of} refuses one, and callers pass {@code #member} URIs.
+     */
+    private static @Nullable Path hostPath(URI aUri, Function<URI, Path> aResolver)
+    {
+        if (!"file".equalsIgnoreCase(aUri.getScheme()) || CDT.isEmptyOrNull(aUri.getAuthority()))
+        {
+            return null;
+        }
+        URI bare = aUri.getFragment() == null ? aUri : replaceFragment(aUri, null);
+        try
+        {
+            return aResolver.apply(bare);
+        }
+        catch (IllegalArgumentException e)
+        {
+            return null;
+        }
     }
 
 
