@@ -16,6 +16,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import net.cumba.bootstrap.instance.Endpoint;
 import net.cumba.bootstrap.instance.WireCodec;
@@ -86,6 +91,25 @@ public final class StandInServer implements AutoCloseable
      */
     public static final int NO_READ_RCVBUF = 4096;
 
+    /**
+     * How long a connection waits for the client's hello before the server closes it, so a client
+     * that never sends one reads EOF instead of blocking for ever. Holds for every script,
+     * {@link Script.End#NO_READ} and {@link Script.End#HANG} included: only what follows the hello
+     * is meant to block. Measured, not chosen (TS-D3): at least 10x the slowest hello wait measured
+     * under an 8-busy-loop load, and short enough that a client which loses its hello and retries
+     * through its rounds still ends inside the effective Pitest time-out constant (~3000 ms), so
+     * the mutant is KILLED by the EOF rather than TIMED_OUT.
+     */
+    public static final long HELLO_BOUND_MILLIS = 500;
+
+    /**
+     * How long a connection waits for the client's OPEN after the hello reply before the server
+     * closes it. Measured, not chosen (TS-D3): at least 10x the slowest OPEN wait measured under an
+     * 8-busy-loop load (a forked client loads its hand-off classes in between), and below the
+     * effective Pitest time-out constant (~3000 ms).
+     */
+    public static final long OPEN_BOUND_MILLIS = 2_000;
+
     private final Path instanceDir;
 
     private final Path socketPath;
@@ -102,7 +126,11 @@ public final class StandInServer implements AutoCloseable
 
     private final CountDownLatch hanging = new CountDownLatch(1);
 
+    private volatile boolean hung;
+
     private final Thread acceptor;
+
+    private final ScheduledThreadPoolExecutor frameTimer;
 
     private volatile boolean closed;
 
@@ -135,6 +163,13 @@ public final class StandInServer implements AutoCloseable
         server = ServerSocketChannel.open(StandardProtocolFamily.UNIX);
         server.bind(UnixDomainSocketAddress.of(socketPath));
         writeEndpoint(instanceDir, socketPath, token);
+        frameTimer = new ScheduledThreadPoolExecutor(1, r ->
+        {
+            Thread t = new Thread(r, "stand-in-frame-bound");
+            t.setDaemon(true);
+            return t;
+        });
+        frameTimer.setRemoveOnCancelPolicy(true);
         acceptor = new Thread(this::acceptLoop, "stand-in-server");
         acceptor.setDaemon(true);
         acceptor.start();
@@ -244,10 +279,22 @@ public final class StandInServer implements AutoCloseable
     }
 
 
-    /** Blocks until a connection reached a HANG / NO_READ state. */
+    /**
+     * Blocks until a connection reached a HANG / NO_READ state.
+     *
+     * @throws IllegalStateException
+     *             if a connection meant to hang ended first (a frame bound closed it, or the client
+     *             did): the caller fails at once instead of waiting for ever.
+     */
     public void awaitHanging() throws InterruptedException
     {
         hanging.await();
+        if (!hung)
+        {
+            throw new IllegalStateException(
+                    "the connection ended before it reached its HANG / NO_READ state: "
+                            + lastError);
+        }
     }
 
 
@@ -287,7 +334,7 @@ public final class StandInServer implements AutoCloseable
             {
                 aChannel.setOption(StandardSocketOptions.SO_RCVBUF, NO_READ_RCVBUF);
             }
-            List<String> hello = WireCodec.lines(WireCodec.read(aChannel));
+            List<String> hello = WireCodec.lines(readBounded(aChannel, HELLO_BOUND_MILLIS));
             String got = hello.size() > 1 ? hello.get(1) : "";
             hellos.add(got);
             if (aScript.helloReply() != null)
@@ -311,10 +358,11 @@ public final class StandInServer implements AutoCloseable
             }
             if (aScript.end() == Script.End.NO_READ)
             {
+                hung = true;
                 hanging.countDown();
                 Thread.sleep(Long.MAX_VALUE);
             }
-            List<String> open = WireCodec.lines(WireCodec.read(aChannel));
+            List<String> open = WireCodec.lines(readBounded(aChannel, OPEN_BOUND_MILLIS));
             List<String> paths = new ArrayList<>(open.subList(2, open.size()));
             opens.add(paths);
             for (String reply : aScript.afterOpen())
@@ -327,6 +375,7 @@ public final class StandInServer implements AutoCloseable
             case CLOSING -> WireCodec.write(aChannel, WireCodec.CLOSING);
             case HANG ->
             {
+                hung = true;
                 hanging.countDown();
                 Thread.sleep(Long.MAX_VALUE);
             }
@@ -345,6 +394,56 @@ public final class StandInServer implements AutoCloseable
         {
             Thread.currentThread().interrupt();
         }
+        finally
+        {
+            if (aScript.end() == Script.End.HANG || aScript.end() == Script.End.NO_READ)
+            {
+                // a connection meant to hang that ends here never hung: release awaitHanging
+                hanging.countDown();
+            }
+        }
+    }
+
+
+    /**
+     * Reads one frame, closing the channel if none arrives within {@code aBoundMillis}: the blocked
+     * read then fails, and the client reads EOF.
+     */
+    private String readBounded(SocketChannel aChannel, long aBoundMillis) throws IOException
+    {
+        AtomicBoolean settled = new AtomicBoolean();
+        ScheduledFuture<?> bound;
+        try
+        {
+            bound = frameTimer.schedule(() ->
+            {
+                if (settled.compareAndSet(false, true))
+                {
+                    try
+                    {
+                        aChannel.close();
+                    }
+                    catch (IOException e)
+                    {
+                        lastError = e;
+                    }
+                }
+            }, aBoundMillis, TimeUnit.MILLISECONDS);
+        }
+        catch (RejectedExecutionException e)
+        {
+            // close() came first: the connection ends with the server
+            throw new IOException("the stand-in server is closed", e);
+        }
+        try
+        {
+            return WireCodec.read(aChannel);
+        }
+        finally
+        {
+            settled.set(true);
+            bound.cancel(false);
+        }
     }
 
 
@@ -352,6 +451,7 @@ public final class StandInServer implements AutoCloseable
     public void close() throws IOException
     {
         closed = true;
+        frameTimer.shutdownNow();
         server.close();
         acceptor.interrupt();
         Files.deleteIfExists(socketPath);

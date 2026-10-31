@@ -644,6 +644,20 @@ class HandOffClientTest
             {
                 try (SocketChannel c = raw.accept())
                 {
+                    // bounded like the stand-in's hello read: a client that never sends its hello
+                    // reads EOF instead of blocking this test for ever
+                    CompletableFuture.delayedExecutor(StandInServer.HELLO_BOUND_MILLIS,
+                            TimeUnit.MILLISECONDS).execute(() ->
+                            {
+                                try
+                                {
+                                    c.close();
+                                }
+                                catch (IOException e)
+                                {
+                                    // already closed
+                                }
+                            });
                     String hello = WireCodec.read(c);
                     c.write(ByteBuffer.allocate(4).putInt(Integer.MAX_VALUE).flip());
                     return hello;
