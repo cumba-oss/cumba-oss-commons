@@ -653,7 +653,7 @@ class HandOffClientTest
                                 {
                                     c.close();
                                 }
-                                catch (IOException e)
+                                catch (IOException ignored)
                                 {
                                     // already closed
                                 }
