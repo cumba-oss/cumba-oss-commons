@@ -188,8 +188,6 @@ class URIHelperGzipTest
 
 
     @Test
-    // the stream's close only throws; decode is what closes it
-    @SuppressWarnings("PMD.CloseResource")
     void aCloseFailureAfterABrokenGzipHeaderIsKeptAsSuppressed()
     {
         IOException closeFailure = new IOException("close failed");
