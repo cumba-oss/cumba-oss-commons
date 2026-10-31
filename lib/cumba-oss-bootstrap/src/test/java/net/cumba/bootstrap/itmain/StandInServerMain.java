@@ -34,6 +34,13 @@ public final class StandInServerMain
     public static final String EXPECTED_PROPERTY = "handoff.expected";
 
     /**
+     * The frame bound for the forked clients' hello and OPEN: generous, since a forked client
+     * closes its splash and grants the foreground (on Windows a first native lookup) between the
+     * two, and this test runs outside Pitest, so a short bound would buy no kill, only flakes.
+     */
+    static final long FORKED_FRAME_BOUND_MILLIS = 30_000;
+
+    /**
      * Prints {@code OUTCOME <gate outcome> pid=<pid>}, then, as PRIMARY only, serves hand-offs
      * until the expected number of paths arrived ({@code DONE}) or the wait ran out
      * ({@code TIMEOUT}, exit code 4). A non-PRIMARY outcome exits with code 3.
@@ -59,9 +66,11 @@ public final class StandInServerMain
         Path instanceDir = Path.of(System.getProperty(InstanceGate.DIR_PROPERTY));
         // the files of the primary's own start
         record(results, List.of(args));
+        // forked clients: generous frame bounds (StandInServer's five-argument constructor)
         try (StandInServer server = new StandInServer(instanceDir, instanceDir,
                 n -> StandInServer.Script
-                        .accepted(WireCodec.BUSY + "\n" + WireCodec.STATE_STARTING)))
+                        .accepted(WireCodec.BUSY + "\n" + WireCodec.STATE_STARTING),
+                FORKED_FRAME_BOUND_MILLIS, FORKED_FRAME_BOUND_MILLIS))
         {
             long deadline = System.nanoTime() + 60_000_000_000L;
             while (System.nanoTime() < deadline)

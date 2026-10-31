@@ -138,8 +138,13 @@ public final class StandInServer implements AutoCloseable
 
     private int connections;
 
+    private final long helloBoundMillis;
+
+    private final long openBoundMillis;
+
     /**
-     * Binds and writes the endpoint.
+     * Binds and writes the endpoint, with the in-JVM frame bounds {@link #HELLO_BOUND_MILLIS} and
+     * {@link #OPEN_BOUND_MILLIS}.
      *
      * @param aInstanceDir
      *            the instance directory (the endpoint goes there)
@@ -154,6 +159,36 @@ public final class StandInServer implements AutoCloseable
     public StandInServer(Path aInstanceDir, Path aSocketDir, Function<Integer, Script> aScripts)
         throws IOException
     {
+        this(aInstanceDir, aSocketDir, aScripts, HELLO_BOUND_MILLIS, OPEN_BOUND_MILLIS);
+    }
+
+
+    /**
+     * Binds and writes the endpoint, with the given frame bounds. A server whose clients are forked
+     * JVMs ({@link StandInServerMain}) passes generous ones: between the hello and the OPEN such a
+     * client closes its splash and grants the foreground, unmeasured on every platform, and the
+     * bound there buys no mutant kill (that test is not run under Pitest), only flake risk.
+     *
+     * @param aInstanceDir
+     *            the instance directory (the endpoint goes there)
+     * @param aSocketDir
+     *            where the socket is bound (the instance directory, or a fallback directory),
+     *            inside a {@link ShortTempDir} directory
+     * @throws IllegalArgumentException
+     *             for a socket path a Mac would not bind ({@link ShortTempDir#requireBindable})
+     * @param aScripts
+     *            the script for the n-th connection (0-based)
+     * @param aHelloBoundMillis
+     *            how long a connection waits for the hello
+     * @param aOpenBoundMillis
+     *            how long a connection waits for the OPEN after the hello reply
+     */
+    public StandInServer(Path aInstanceDir, Path aSocketDir, Function<Integer, Script> aScripts,
+            long aHelloBoundMillis, long aOpenBoundMillis)
+        throws IOException
+    {
+        helloBoundMillis = aHelloBoundMillis;
+        openBoundMillis = aOpenBoundMillis;
         instanceDir = aInstanceDir;
         scripts = aScripts;
         socketPath = ShortTempDir
@@ -334,7 +369,7 @@ public final class StandInServer implements AutoCloseable
             {
                 aChannel.setOption(StandardSocketOptions.SO_RCVBUF, NO_READ_RCVBUF);
             }
-            List<String> hello = WireCodec.lines(readBounded(aChannel, HELLO_BOUND_MILLIS));
+            List<String> hello = WireCodec.lines(readBounded(aChannel, helloBoundMillis));
             String got = hello.size() > 1 ? hello.get(1) : "";
             hellos.add(got);
             if (aScript.helloReply() != null)
@@ -362,7 +397,7 @@ public final class StandInServer implements AutoCloseable
                 hanging.countDown();
                 Thread.sleep(Long.MAX_VALUE);
             }
-            List<String> open = WireCodec.lines(readBounded(aChannel, OPEN_BOUND_MILLIS));
+            List<String> open = WireCodec.lines(readBounded(aChannel, openBoundMillis));
             List<String> paths = new ArrayList<>(open.subList(2, open.size()));
             opens.add(paths);
             for (String reply : aScript.afterOpen())
