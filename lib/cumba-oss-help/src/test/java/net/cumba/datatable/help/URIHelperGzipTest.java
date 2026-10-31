@@ -188,6 +188,28 @@ class URIHelperGzipTest
 
 
     @Test
+    // the stream's close only throws; decode is what closes it
+    @SuppressWarnings("PMD.CloseResource")
+    void aCloseFailureAfterABrokenGzipHeaderIsKeptAsSuppressed()
+    {
+        IOException closeFailure = new IOException("close failed");
+        InputStream in = new ByteArrayInputStream("not gzip".getBytes(StandardCharsets.UTF_8))
+        {
+
+            @Override
+            public void close() throws IOException
+            {
+                throw closeFailure;
+            }
+        };
+
+        IOException e = assertThrows(IOException.class, () -> URIHelper.decode(in, "gzip"));
+        assertEquals(List.of(closeFailure), List.of(e.getSuppressed()),
+                "the header failure is reported, the close failure kept beside it");
+    }
+
+
+    @Test
     void aValidGzipBodyIsLeftOpenUntilTheCallerClosesIt() throws IOException
     {
         RecordingStream in = new RecordingStream(gzip(BODY));
