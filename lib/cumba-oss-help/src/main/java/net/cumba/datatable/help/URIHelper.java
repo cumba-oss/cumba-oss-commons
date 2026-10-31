@@ -110,12 +110,12 @@ public final class URIHelper
      * keeps the archive open in a cache for the life of the JVM, after the stream is closed.
      * Measured on JDK 25: the archive keeps an open handle, so on Windows it stays locked until the
      * application exits, and on every OS a re-read after the archive is replaced returns the OLD
-     * content. With caching off, closing the stream closes the archive. For {@code file:} this is
-     * the same stream {@code openStream()} returns; for {@code http(s):} the body is the same, but
-     * an uncached request also carries {@code Cache-Control: no-cache} / {@code Pragma: no-cache}
-     * and bypasses any installed {@code ResponseCache} (none is installed in this stack). A
-     * {@code #fragment} is carried into the URL's ref and ignored by the connection, exactly as
-     * before.
+     * content. With caching off, closing the stream closes the archive. For a {@code file:} URI
+     * without a host this is the same stream {@code openStream()} returns; for {@code http(s):} the
+     * body is the same, but an uncached request also carries {@code Cache-Control: no-cache} /
+     * {@code Pragma: no-cache} and bypasses any installed {@code ResponseCache} (none is installed
+     * in this stack). On this route (all but the host route described below) a {@code #fragment} is
+     * carried into the URL's ref and ignored by the connection, exactly as before.
      * </p>
      * <p>
      * ⚠ Cost: uncached, each open of a {@code jar:file:} URL re-reads the archive's central
@@ -135,7 +135,10 @@ public final class URIHelper
      * host as "non-local". The {@code #fragment} is dropped first, and a missing file is a
      * {@link FileNotFoundException} {@code "<path> (not
      * found)"}. Where {@code Path.of} refuses the host (Linux, macOS), and for every URI without
-     * one, the route above is unchanged.
+     * one, the route above is unchanged. On Windows this means {@code file://localhost/<path
+     * without a drive letter>} (e.g. {@code file://localhost/Users/me/x.xpt}) now resolves as the
+     * UNC path {@code \\localhost\Users\me\x.xpt}, where before it opened {@code \Users\me\x.xpt}
+     * on the current drive; neither {@code File.toURI} nor {@code Path.toUri} produces that form.
      * </p>
      *
      * @param aUri
