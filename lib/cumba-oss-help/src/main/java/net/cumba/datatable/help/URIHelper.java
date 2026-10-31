@@ -3,9 +3,11 @@ package net.cumba.datatable.help;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URLConnection;
+import java.util.zip.GZIPInputStream;
 
 import org.jspecify.annotations.Nullable;
 
@@ -96,6 +98,13 @@ public final class URIHelper
      * ⚠ Cost: uncached, each open of a {@code jar:file:} URL re-reads the archive's central
      * directory. The app's own classpath resources do not come through here and keep their cache.
      * </p>
+     * <p>
+     * Over {@code http(s):} the request asks for {@code Accept-Encoding: gzip}, and a body the
+     * server sends with {@code Content-Encoding: gzip} is decoded here: callers always see the
+     * decoded bytes, so a downloaded file and its size are the uncompressed ones. A server that
+     * ignores the header is read as before. {@code file:} and {@code jar:} are read raw — a
+     * {@code .gz} file on disk is not decoded.
+     * </p>
      *
      * @param aUri
      *            the location to read.
@@ -107,7 +116,51 @@ public final class URIHelper
     {
         URLConnection connection = aUri.toURL().openConnection();
         connection.setUseCaches(false);
+        if (connection instanceof HttpURLConnection http)
+        {
+            http.setRequestProperty("Accept-Encoding", "gzip");
+            return decode(http.getInputStream(), http.getContentEncoding());
+        }
         return connection.getInputStream();
+    }
+
+
+    /**
+     * Visible for tests: decodes a body sent with {@code Content-Encoding: gzip} (matched
+     * case-insensitively), and passes any other body through unchanged. If the gzip header is
+     * broken, {@code aIn} is closed before the exception propagates, so no connection leaks: the
+     * caller owns a stream only once it is returned.
+     *
+     * @param aIn
+     *            the body as received.
+     * @param aContentEncoding
+     *            the response's {@code Content-Encoding}; {@code null} when there is none.
+     * @return the decoded stream, or {@code aIn} itself.
+     * @throws IOException
+     *             if the gzip header cannot be read.
+     */
+    static InputStream decode(InputStream aIn, @Nullable String aContentEncoding) throws IOException
+    {
+        if (!"gzip".equalsIgnoreCase(aContentEncoding))
+        {
+            return aIn;
+        }
+        try
+        {
+            return new GZIPInputStream(aIn, 65_536);
+        }
+        catch (IOException e)
+        {
+            try
+            {
+                aIn.close();
+            }
+            catch (IOException suppressed)
+            {
+                e.addSuppressed(suppressed);
+            }
+            throw e;
+        }
     }
 
 
