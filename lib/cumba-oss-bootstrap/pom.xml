@@ -49,7 +49,7 @@
         <mockito.agent>-javaagent:${org.mockito:mockito-core:jar}</mockito.agent>
         <!-- The module's own JaCoCo line floor (the measured line ratio minus 0.02, truncated to two decimals (test-strength programme, TS-Q1); never lowered), so a plain full-reactor `verify` gates it
              without the global -Djacoco.line.coverage clobber trap. -->
-        <jacoco.line.coverage>0.94</jacoco.line.coverage>
+        <jacoco.line.coverage>0.95</jacoco.line.coverage>
 
         <!--
             Mutation floors, measured on THIS subset. This module is the process entry point of
