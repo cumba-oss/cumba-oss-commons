@@ -175,14 +175,15 @@ class URIHelperGzipTest
     }
 
     @Test
-    void aBrokenGzipHeaderClosesTheUnderlyingStreamBeforeItThrows()
+    void aBrokenGzipHeaderClosesTheUnderlyingStreamBeforeItThrows() throws IOException
     {
-        RecordingStream in = new RecordingStream(
-                "not gzip at all".getBytes(StandardCharsets.UTF_8));
-
-        IOException e = assertThrows(IOException.class, () -> URIHelper.decode(in, "gzip"));
-        assertTrue(e instanceof ZipException || e instanceof EOFException, e.toString());
-        assertTrue(in.closed, "the connection's stream is closed, not leaked");
+        try (RecordingStream in = new RecordingStream(
+                "not gzip at all".getBytes(StandardCharsets.UTF_8)))
+        {
+            IOException e = assertThrows(IOException.class, () -> URIHelper.decode(in, "gzip"));
+            assertTrue(e instanceof ZipException || e instanceof EOFException, e.toString());
+            assertTrue(in.closed, "the connection's stream is closed, not leaked");
+        }
     }
 
 
