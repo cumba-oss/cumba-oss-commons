@@ -147,6 +147,14 @@ class URIHelperGzipTest
 
 
     @Test
+    void anXGzipContentEncodingIsDecodedAsGzip() throws IOException
+    {
+        // RFC 9110 §8.4.1.3: a recipient SHOULD treat x-gzip as gzip
+        assertArrayEquals(BODY, readAll(serve(Mode.ALWAYS, "x-gzip")));
+    }
+
+
+    @Test
     void aServerAnsweringIdentityIsReadUnchanged() throws IOException
     {
         assertArrayEquals(BODY, readAll(serve(Mode.NEVER, "gzip")));

@@ -123,10 +123,10 @@ public final class URIHelper
      * </p>
      * <p>
      * Over {@code http(s):} the request asks for {@code Accept-Encoding: gzip}, and a body the
-     * server sends with {@code Content-Encoding: gzip} is decoded here: callers always see the
-     * decoded bytes, so a downloaded file and its size are the uncompressed ones. A server that
-     * ignores the header is read as before. {@code file:} and {@code jar:} are read raw — a
-     * {@code .gz} file on disk is not decoded.
+     * server sends with {@code Content-Encoding: gzip} (or its alias {@code x-gzip}, RFC 9110
+     * §8.4.1.3) is decoded here: callers always see the decoded bytes, so a downloaded file and its
+     * size are the uncompressed ones. A server that ignores the header is read as before.
+     * {@code file:} and {@code jar:} are read raw — a {@code .gz} file on disk is not decoded.
      * </p>
      * <p>
      * A {@code file:} URI with a host ({@code file://HOST/share/x}, a Windows UNC path, incl.
@@ -212,10 +212,11 @@ public final class URIHelper
 
 
     /**
-     * Visible for tests: decodes a body sent with {@code Content-Encoding: gzip} (matched
-     * case-insensitively), and passes any other body through unchanged. If the gzip header is
-     * broken, {@code aIn} is closed before the exception propagates, so no connection leaks: the
-     * caller owns a stream only once it is returned.
+     * Visible for tests: decodes a body sent with {@code Content-Encoding: gzip} or its alias
+     * {@code x-gzip} (RFC 9110 §8.4.1.3; both matched case-insensitively), and passes any other
+     * body through unchanged. If the gzip header is broken, {@code aIn} is closed before the
+     * exception propagates, so no connection leaks: the caller owns a stream only once it is
+     * returned.
      *
      * @param aIn
      *            the body as received.
@@ -227,7 +228,8 @@ public final class URIHelper
      */
     static InputStream decode(InputStream aIn, @Nullable String aContentEncoding) throws IOException
     {
-        if (!"gzip".equalsIgnoreCase(aContentEncoding))
+        if (!"gzip".equalsIgnoreCase(aContentEncoding)
+                && !"x-gzip".equalsIgnoreCase(aContentEncoding))
         {
             return aIn;
         }
