@@ -191,7 +191,10 @@ public final class URIHelper
      * {@code \\HOST\share\x}, incl. {@code localhost}) through {@code Path.of(uri)}, or
      * {@code null} when the URI keeps its old route. This is the one copy of the host-route rule
      * that {@link #openStream(URI)} and {@link #asFile(URI)} follow, and every other reader of a
-     * {@code file:} URI calls it (PLAN-file-uri-host-path-helper).
+     * {@code file:} URI calls it (PLAN-file-uri-host-path-helper), with one deliberate exception:
+     * {@code net.cumba.cdisc.dsj.DataSetJsonTableParser.hostPath} (the formats repo) keeps an
+     * inline copy over a {@code URL}, because that leaf depends on no {@code net.cumba} library
+     * (HP-D1).
      *
      * @param aUri
      *            the URI.
