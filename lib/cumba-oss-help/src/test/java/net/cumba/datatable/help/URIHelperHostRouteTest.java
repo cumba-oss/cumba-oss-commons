@@ -3,6 +3,7 @@ package net.cumba.datatable.help;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -14,6 +15,7 @@ import java.net.URI;
 import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -22,6 +24,7 @@ import java.util.function.Function;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
@@ -190,6 +193,67 @@ class URIHelperHostRouteTest
 
         assertEquals(target.toFile(),
                 URIHelper.asFile(target.toUri(), URIHelperHostRouteTest::neverCalled));
+    }
+
+    // ---- hostFilePath: the public rule every caller shares ----
+
+
+    @Test
+    void hostFilePathHandsTheFragmentFreeUriToTheResolver() throws IOException
+    {
+        Path target = file();
+
+        assertEquals(target,
+                URIHelper.hostFilePath(URI.create(HOST_URI + "#DM"), resolverTo(target)));
+        assertEquals(List.of(URI.create(HOST_URI)), resolved);
+    }
+
+
+    @Test
+    void hostFilePathMatchesTheSchemeCaseInsensitively() throws IOException
+    {
+        Path target = file();
+        URI upper = URI.create("FILE://share-host.invalid/share/x.xlsx");
+
+        assertEquals(target, URIHelper.hostFilePath(upper, resolverTo(target)));
+        assertEquals(List.of(upper), resolved);
+    }
+
+
+    @Test
+    void hostFilePathIsNullWithoutAHostAndNeverAsksTheResolver() throws IOException
+    {
+        for (URI uri : List.of(file().toUri(), URI.create("file:/share/x.xlsx"),
+                URI.create("jar:" + file().toUri() + "!/dm.csv"),
+                URI.create("http://share-host.invalid/share/x.xlsx")))
+        {
+            assertNull(URIHelper.hostFilePath(uri, URIHelperHostRouteTest::neverCalled),
+                    uri.toString());
+        }
+    }
+
+
+    @Test
+    void hostFilePathIsNullWhenTheResolverRefusesTheHost()
+    {
+        Function<URI, Path> refusing = u ->
+        {
+            resolved.add(u);
+            throw new InvalidPathException(u.toString(), "refused");
+        };
+
+        assertNull(URIHelper.hostFilePath(URI.create(HOST_URI), refusing));
+        assertEquals(List.of(URI.create(HOST_URI)), resolved, "the resolver was asked once");
+    }
+
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void hostFilePathIsNullForEveryHostOffWindows()
+    {
+        // Path.of refuses every authority off Windows: the one-argument form keeps the old route
+        assertNull(URIHelper.hostFilePath(URI.create(HOST_URI)));
+        assertNull(URIHelper.hostFilePath(URI.create("file://localhost/tmp/x.xlsx")));
     }
 
     // ---- Windows: the real UNC route (needs the admin share, else skipped) ----

@@ -88,7 +88,7 @@ public final class URIHelper
         {
             return null;
         }
-        Path hostPath = hostPath(aUri, aResolver);
+        Path hostPath = hostFilePath(aUri, aResolver);
         if (hostPath != null)
         {
             return hostPath.toFile();
@@ -160,7 +160,7 @@ public final class URIHelper
      */
     static InputStream openStream(URI aUri, Function<URI, Path> aResolver) throws IOException
     {
-        Path hostPath = hostPath(aUri, aResolver);
+        Path hostPath = hostFilePath(aUri, aResolver);
         if (hostPath != null)
         {
             try
@@ -187,13 +187,44 @@ public final class URIHelper
 
 
     /**
-     * The path of a {@code file:} URI with a host, or {@code null} when the URI takes the
-     * {@code URLConnection} route: not {@code file:}, no host, or a host {@code aResolver} refuses
-     * ({@code Path.of} throws {@link IllegalArgumentException} — {@code InvalidPathException} is
-     * one — for every host off Windows, and for some forms on it). The fragment is dropped first:
-     * {@code Path.of} refuses one, and callers pass {@code #member} URIs.
+     * The path of a {@code file:} URI with a host ({@code file://HOST/share/x}, a Windows UNC path
+     * {@code \\HOST\share\x}, incl. {@code localhost}) through {@code Path.of(uri)}, or
+     * {@code null} when the URI keeps its old route. This is the one copy of the host-route rule
+     * that {@link #openStream(URI)} and {@link #asFile(URI)} follow, and every other reader of a
+     * {@code file:} URI calls it (PLAN-file-uri-host-path-helper).
+     *
+     * @param aUri
+     *            the URI.
+     * @return the path; {@code null} when {@code aUri} is not {@code file:}, has no host, or has a
+     *         host {@code Path.of} refuses (every host off Windows, and some forms on it).
+     * @throws IllegalArgumentException
+     *             if the fragment cannot be removed (see {@link #replaceFragment}).
      */
-    private static @Nullable Path hostPath(URI aUri, Function<URI, Path> aResolver)
+    public static @Nullable Path hostFilePath(URI aUri)
+    {
+        return hostFilePath(aUri, Path::of);
+    }
+
+
+    /**
+     * {@link #hostFilePath(URI)} with the resolver injected, the test seam of every caller (the
+     * one-argument form passes {@code Path::of}): the path of a {@code file:} URI with a host, or
+     * {@code null} when the URI takes the old route: not {@code file:} (case-insensitive), no host,
+     * or a host {@code aResolver} refuses ({@code Path.of} throws {@link IllegalArgumentException}
+     * — {@code InvalidPathException} is one — for every host off Windows, and for some forms on
+     * it). The fragment is dropped first: {@code Path.of} refuses one, and callers pass
+     * {@code #member} URIs.
+     *
+     * @param aUri
+     *            the URI.
+     * @param aResolver
+     *            maps a fragment-free {@code file:} URI with a host to its path; an
+     *            {@link IllegalArgumentException} means "refused".
+     * @return the path, or {@code null} (see above).
+     * @throws IllegalArgumentException
+     *             if the fragment cannot be removed (see {@link #replaceFragment}).
+     */
+    public static @Nullable Path hostFilePath(URI aUri, Function<URI, Path> aResolver)
     {
         if (!"file".equalsIgnoreCase(aUri.getScheme()) || CDT.isEmptyOrNull(aUri.getAuthority()))
         {
