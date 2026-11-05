@@ -98,7 +98,7 @@ public final class JdkHttpTransport implements HttpTransport, AutoCloseable
         {
             for (String value : entry.getValue())
             {
-                jdkBuilder.header(entry.getKey(), value);
+                addHeader(jdkBuilder, entry.getKey(), value);
             }
         }
 
@@ -145,6 +145,69 @@ public final class JdkHttpTransport implements HttpTransport, AutoCloseable
             Thread.currentThread().interrupt();
             throw new IOException("HTTP request interrupted: " + request, e);
         }
+    }
+
+
+    /**
+     * Adds one header to the JDK builder without letting a refused value escape into an exception.
+     *
+     * <p>
+     * For a value outside what HTTP allows, the JDK throws {@code IllegalArgumentException} with a
+     * message quoting the whole value, and header values carry secrets (API keys, bearer tokens).
+     * The JDK exception is therefore replaced, never chained, by one naming only the header name
+     * and the first offending character's code point and position.
+     * </p>
+     */
+    @SuppressWarnings("PMD.PreserveStackTrace")
+    private static void addHeader(java.net.http.HttpRequest.Builder aBuilder, String aName,
+            String aValue)
+    {
+        try
+        {
+            aBuilder.header(aName, aValue);
+        }
+        catch (IllegalArgumentException e)
+        {
+            // Deliberately not chained: the JDK message holds the value.
+            throw refusedHeader(aName, aValue);
+        }
+    }
+
+
+    /**
+     * Builds the value-free replacement for a header the JDK refused. Package-private for tests.
+     */
+    static IllegalArgumentException refusedHeader(String aName, String aValue)
+    {
+        int index = firstInvalidValueChar(aValue);
+        if (index < 0)
+        {
+            return new IllegalArgumentException("Header '" + aName
+                    + "' was refused by the HTTP client: an invalid or restricted header name,"
+                    + " or a value it does not accept (value not shown)");
+        }
+        return new IllegalArgumentException(String.format(java.util.Locale.ROOT,
+                "Header '%s' has an invalid value: character U+%04X at position %d is not"
+                        + " allowed in an HTTP header (value not shown)",
+                aName, aValue.codePointAt(index), index));
+    }
+
+
+    /**
+     * Returns the index of the first character the JDK HTTP client refuses in a header value
+     * (anything above U+00FF, a control character other than tab, or DEL), or {@code -1}.
+     */
+    static int firstInvalidValueChar(String aValue)
+    {
+        for (int i = 0; i < aValue.length(); i++)
+        {
+            char c = aValue.charAt(i);
+            if (c > 0xFF || c == 0x7F || (c < 0x20 && c != '\t'))
+            {
+                return i;
+            }
+        }
+        return -1;
     }
 
 
