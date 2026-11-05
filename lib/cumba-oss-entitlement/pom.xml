@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <artifactId>cumba-oss-entitlement</artifactId>
+    <packaging>jar</packaging>
+    <parent>
+        <groupId>net.cumba</groupId>
+        <artifactId>cumba-oss-commons-parent</artifactId>
+        <version>${revision}</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <!-- REQUIRED by Maven Central and declared HERE: Maven does NOT inherit <name>. -->
+    <name>Cumba OSS Commons :: Entitlement</name>
+    <!-- Explicit, not inherited (see cumba-oss-help's pom). -->
+    <url>https://github.com/cumba-oss/cumba-oss-commons</url>
+    <inceptionYear>2026</inceptionYear>
+    <description>
+        The neutral feature-entitlement SPI: "is feature X entitled?". With no provider
+        registered every feature is entitled; a distributor may register its own provider.
+    </description>
+    <organization>
+        <name>P300</name>
+    </organization>
+
+    <properties>
+        <!-- Repo-root anchor, depth 2 (see the root pom). -->
+        <repo.root.dir>${project.basedir}/../..</repo.root.dir>
+
+        <!-- Quality floors: the module's POLICY, as its internal twin's (never lowered). -->
+        <pitest.mutation.target>90</pitest.mutation.target>
+        <pitest.coverage.target>90</pitest.coverage.target>
+        <pitest.test.strength.target>90</pitest.test.strength.target>
+        <jacoco.line.coverage>0.90</jacoco.line.coverage>
+    </properties>
+
+    <dependencies>
+        <!-- JSpecify comes from the parent; nothing else, so the Java is byte-identical with the
+             internal twin. -->
+
+        <!-- The test-jar's installer is a JUnit Platform LauncherSessionListener. -->
+        <dependency>
+            <groupId>org.junit.platform</groupId>
+            <artifactId>junit-platform-launcher</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter-engine</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter-api</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <executions>
+                    <!-- The test seam (TestEntitlements, TestEntitlementsInstaller), consumed as
+                         <type>test-jar</type> at TEST scope; no tests and no services file in it. -->
+                    <execution>
+                        <id>test-jar</id>
+                        <goals>
+                            <goal>test-jar</goal>
+                        </goals>
+                        <configuration>
+                            <includes>
+                                <include>net/cumba/entitlement/TestEntitlements*.class</include>
+                            </includes>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+
+</project>

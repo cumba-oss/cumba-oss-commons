@@ -326,6 +326,7 @@
     -->
     <modules>
         <module>lib/cumba-oss-help</module>
+        <module>lib/cumba-oss-entitlement</module>
         <module>lib/cumba-oss-web-api</module>
         <module>lib/cumba-oss-cdisc-library</module>
         <module>lib/cumba-oss-bootstrap</module>
@@ -1217,6 +1218,18 @@
                 <groupId>${project.groupId}</groupId>
                 <artifactId>cumba-oss-help</artifactId>
                 <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>${project.groupId}</groupId>
+                <artifactId>cumba-oss-entitlement</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>${project.groupId}</groupId>
+                <artifactId>cumba-oss-entitlement</artifactId>
+                <version>${project.version}</version>
+                <type>test-jar</type>
+                <scope>test</scope>
             </dependency>
             <dependency>
                 <groupId>${project.groupId}</groupId>
