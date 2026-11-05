@@ -287,6 +287,12 @@ public final class CdiscLibraryClient extends JsonApiClient
      * the system property {@value #SP_CDISC_API_CACHE}, else {@code .cdiscApiCache} in the user's
      * home directory. Entries are gzip-compressed {@code .json} files.
      *
+     * <p>
+     * ⚠ The library browser's cache (the data browser's CDISC Library provider), never a metadata
+     * store seed's: a seed from a key reads and writes no response cache
+     * (PLAN-feature-seed-from-cdisc-api SC-Q4 / SC-Q7), so {@code CDISC_API_CACHE} feeds no seed.
+     * </p>
+     *
      * @return a new cache over that directory.
      */
     public static ApiCache getCache()
