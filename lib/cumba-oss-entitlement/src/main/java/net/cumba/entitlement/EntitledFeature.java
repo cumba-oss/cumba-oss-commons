@@ -66,19 +66,26 @@ public final class EntitledFeature
     /** The CDT text table format. */
     public static final String CDT = "cdt";
 
+    /** R environments as libraries (their data frames as tables). */
+    public static final String R = "r";
+
+    /** Python environments as libraries (their pandas data frames as tables). */
+    public static final String PYTHON = "python";
+
     private EntitledFeature()
     {
     }
 
 
     /**
-     * Returns all 19 feature names, in declaration order.
+     * Returns all 21 feature names, in declaration order.
      *
      * @return the names, an immutable list.
      */
     public static List<String> all()
     {
         return List.of(SAS7BDAT, XPT, PARQUET, DATASET_JSON, RDATA, XLSX, CSV, CORE, P21, DEFINE,
-                CDISC_LIBRARY, OSB, AI, SQL, REMOTE_MANAGER, EXPORT, DATABASE, DATABRICKS, CDT);
+                CDISC_LIBRARY, OSB, AI, SQL, REMOTE_MANAGER, EXPORT, DATABASE, DATABRICKS, CDT, R,
+                PYTHON);
     }
 }
