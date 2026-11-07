@@ -122,10 +122,12 @@ public final class Entitlements
      */
     public static Set<String> denied()
     {
+        Set<String> snapshot;
         synchronized (LOCK)
         {
-            return Collections.unmodifiableSet(new LinkedHashSet<>(DENIED));
+            snapshot = new LinkedHashSet<>(DENIED);
         }
+        return Collections.unmodifiableSet(snapshot);
     }
 
 
@@ -192,21 +194,28 @@ public final class Entitlements
             r = resolution;
             if (r == null)
             {
-                r = new Resolution(load());
+                r = new Resolution(load(Entitlements.class.getClassLoader()));
                 resolution = r;
             }
-            return r;
         }
+        return r;
     }
 
 
-    private static @Nullable IEntitlementProvider load()
+    /**
+     * Loads the first provider registered as a service in a class loader (package-private so the
+     * test can hand it a loader with a registration of its own).
+     *
+     * @param aLoader
+     *            the class loader whose service registrations are read.
+     * @return the provider; {@code null} when none is registered; a {@link BrokenProvider} when the
+     *         registration fails to load.
+     */
+    static @Nullable IEntitlementProvider load(ClassLoader aLoader)
     {
         try
         {
-            return ServiceLoader
-                    .load(IEntitlementProvider.class, Entitlements.class.getClassLoader())
-                    .findFirst().orElse(null);
+            return ServiceLoader.load(IEntitlementProvider.class, aLoader).findFirst().orElse(null);
         }
         catch (ServiceConfigurationError ex)
         {

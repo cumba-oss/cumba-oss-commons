@@ -2,15 +2,23 @@ package net.cumba.entitlement;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class EntitlementsTest
 {
@@ -125,5 +133,70 @@ class EntitlementsTest
         TestEntitlements.install(new Entitlements.BrokenProvider("boom"));
         assertFalse(Entitlements.isEntitled("csv"));
         assertEquals("the entitlement provider failed to load: boom", Entitlements.reason("csv"));
+    }
+
+
+    @Test
+    void aRegisteredProviderIsTheOneLoaded(@TempDir Path aDir) throws IOException
+    {
+        try (URLClassLoader loader = registering(aDir, RegisteredProvider.class.getName()))
+        {
+            assertInstanceOf(RegisteredProvider.class, Entitlements.load(loader));
+        }
+    }
+
+
+    @Test
+    void withNoRegistrationNothingIsLoaded(@TempDir Path aDir) throws IOException
+    {
+        try (URLClassLoader loader = new URLClassLoader(new URL[]
+        {
+                aDir.toUri().toURL()
+        }, EntitlementsTest.class.getClassLoader()))
+        {
+            assertNull(Entitlements.load(loader));
+        }
+    }
+
+
+    @Test
+    void aRegistrationThatFailsToLoadBecomesAProviderThatEntitlesNothing(@TempDir Path aDir)
+        throws IOException
+    {
+        String missing = "net.cumba.entitlement.NoSuchEntitlementProvider";
+        try (URLClassLoader loader = registering(aDir, missing))
+        {
+            IEntitlementProvider p = assertInstanceOf(Entitlements.BrokenProvider.class,
+                    Entitlements.load(loader));
+            assertFalse(p.isEntitled("csv"));
+            String reason = p.reason("csv");
+            assertTrue(reason.startsWith("the entitlement provider failed to load: "), reason);
+            // the ServiceConfigurationError's message names the class that failed to load
+            assertTrue(reason.contains(missing), reason);
+        }
+    }
+
+
+    /** A class loader whose only service registration names {@code aProviderClass}. */
+    private static URLClassLoader registering(Path aDir, String aProviderClass) throws IOException
+    {
+        Path services = Files.createDirectories(aDir.resolve("META-INF").resolve("services"));
+        Files.writeString(services.resolve(IEntitlementProvider.class.getName()),
+                aProviderClass + "\n");
+        return new URLClassLoader(new URL[]
+        {
+                aDir.toUri().toURL()
+        }, EntitlementsTest.class.getClassLoader());
+    }
+
+    /** The provider {@link #aRegisteredProviderIsTheOneLoaded} registers as a service. */
+    public static final class RegisteredProvider implements IEntitlementProvider
+    {
+
+        @Override
+        public boolean isEntitled(String aFeature)
+        {
+            return false;
+        }
     }
 }
