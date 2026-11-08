@@ -107,18 +107,20 @@ class NoUiToolkitSourceGuardTest
                     "BootstrapTest: the error dialog's headless refusal and its pane"));
 
     /**
-     * A toolkit package as a token (whitespace may surround a dot) at a package boundary - no
-     * identifier character and no dot before it, so {@code org.example.sun.awt} is no toolkit and
+     * A toolkit package as a token (whitespace may surround a dot) at a package boundary - no Java
+     * identifier character of any script ({@link Character#isJavaIdentifierPart(int)}) and no dot
+     * before it, so {@code org.example.sun.awt} and {@code Øjava.awt} are no toolkit and
      * {@code com.sun.awt} is reported as itself - then its lower-case sub-packages, then the type:
      * the first upper-case segment, or the {@code *} of a wildcard. (The look-behind is bounded:
      * more than 64 white-space characters between a dot and the package are not looked through.)
      */
-    private static final Pattern TOOLKIT = Pattern.compile("(?<![\\w$])(?<!\\.\\s{0,64})"
-            + "(?:java\\s*\\.\\s*awt\\b" + "|javax\\s*\\.\\s*swing\\b" + "|javafx\\b"
-            + "|org\\s*\\.\\s*eclipse\\s*\\.\\s*swt\\b" + "|sun\\s*\\.\\s*(?:awt|swing)\\b"
-            + "|com\\s*\\.\\s*sun\\s*\\.\\s*(?:awt|java\\s*\\.\\s*swing)\\b)"
-            + "(?:\\s*\\.\\s*[a-z_][A-Za-z0-9_]*)*"
-            + "(?:\\s*\\.\\s*(?:[A-Z$][A-Za-z0-9_$]*|\\*))?");
+    private static final Pattern TOOLKIT = Pattern
+            .compile("(?<!\\p{javaJavaIdentifierPart})" + "(?<!\\.\\s{0,64})"
+                    + "(?:java\\s*\\.\\s*awt\\b" + "|javax\\s*\\.\\s*swing\\b" + "|javafx\\b"
+                    + "|org\\s*\\.\\s*eclipse\\s*\\.\\s*swt\\b" + "|sun\\s*\\.\\s*(?:awt|swing)\\b"
+                    + "|com\\s*\\.\\s*sun\\s*\\.\\s*(?:awt|java\\s*\\.\\s*swing)\\b)"
+                    + "(?:\\s*\\.\\s*[a-z_][A-Za-z0-9_]*)*"
+                    + "(?:\\s*\\.\\s*(?:[A-Z$][A-Za-z0-9_$]*|\\*))?");
 
     @Test
     void neitherMainNorTestCodeNamesAUiToolkitBeyondTheAllowList()
@@ -195,6 +197,8 @@ class NoUiToolkitSourceGuardTest
                             Object nestedAwt = org.example.java.awt.Thing.class;
                             Object spacedSwing = org.example . javax . swing.Thing.class;
                             Object field = this.javafx;
+                            Object nonAscii = Øjava.awt.Thing.class;
+                            Object ßjavafx = null;
                         }
                         """);
         List<String> found = violations(findings(planted), List.of());
