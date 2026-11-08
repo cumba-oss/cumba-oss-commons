@@ -23,9 +23,9 @@ import org.junit.jupiter.api.Test;
  * swt / Java FX / ..."</i>): no Java source under {@code src/main/java} <b>or</b>
  * {@code src/test/java} of this module names a type of {@code java.awt}, {@code javax.swing},
  * {@code javafx} or {@code org.eclipse.swt}, or of the JDK's toolkit internals {@code sun.awt},
- * {@code sun.swing} and {@code com.sun.java.swing}, except the uses {@link #ALLOWED} names, file by
- * file and type by type. A toolkit enters through a module's hook interfaces, whose implementations
- * live in a UI repository.
+ * {@code sun.swing}, {@code com.sun.awt} and {@code com.sun.java.swing}, except the uses
+ * {@link #ALLOWED} names, file by file and type by type. A toolkit enters through a module's hook
+ * interfaces, whose implementations live in a UI repository.
  * <p>
  * Comments and string, text-block and char literals are blanked first (line breaks kept, so a
  * finding names its line): a javadoc naming the Swing half does not count, a package spelled with
@@ -107,13 +107,16 @@ class NoUiToolkitSourceGuardTest
                     "BootstrapTest: the error dialog's headless refusal and its pane"));
 
     /**
-     * A toolkit package as a token (whitespace may surround a dot), then its lower-case
-     * sub-packages, then the type: the first upper-case segment, or the {@code *} of a wildcard.
+     * A toolkit package as a token (whitespace may surround a dot) at a package boundary - no
+     * identifier character and no dot before it, so {@code org.example.sun.awt} is no toolkit and
+     * {@code com.sun.awt} is reported as itself - then its lower-case sub-packages, then the type:
+     * the first upper-case segment, or the {@code *} of a wildcard. (The look-behind is bounded:
+     * more than 64 white-space characters between a dot and the package are not looked through.)
      */
-    private static final Pattern TOOLKIT = Pattern.compile("(?:\\bjava\\s*\\.\\s*awt\\b"
-            + "|\\bjavax\\s*\\.\\s*swing\\b" + "|\\bjavafx\\b"
-            + "|\\borg\\s*\\.\\s*eclipse\\s*\\.\\s*swt\\b" + "|\\bsun\\s*\\.\\s*(?:awt|swing)\\b"
-            + "|\\bcom\\s*\\.\\s*sun\\s*\\.\\s*java\\s*\\.\\s*swing\\b)"
+    private static final Pattern TOOLKIT = Pattern.compile("(?<![\\w$])(?<!\\.\\s{0,64})"
+            + "(?:java\\s*\\.\\s*awt\\b" + "|javax\\s*\\.\\s*swing\\b" + "|javafx\\b"
+            + "|org\\s*\\.\\s*eclipse\\s*\\.\\s*swt\\b" + "|sun\\s*\\.\\s*(?:awt|swing)\\b"
+            + "|com\\s*\\.\\s*sun\\s*\\.\\s*(?:awt|java\\s*\\.\\s*swing)\\b)"
             + "(?:\\s*\\.\\s*[a-z_][A-Za-z0-9_]*)*"
             + "(?:\\s*\\.\\s*(?:[A-Z$][A-Za-z0-9_$]*|\\*))?");
 
@@ -170,6 +173,10 @@ class NoUiToolkitSourceGuardTest
                 import com.sun.java.swing.plaf.windows.WindowsLookAndFeel;
                 class ComSunSwing { }
                 """);
+        planted.put("p/ComSunAwt.java", """
+                import com.sun.awt.AWTUtilities;
+                class ComSunAwt { }
+                """);
         planted.put("p/Fine.java",
                 """
                         /** Hands over to the Swing half: javax.swing, java.awt.Window, javafx, org.eclipse.swt. */
@@ -184,6 +191,10 @@ class NoUiToolkitSourceGuardTest
                             String javaxSwingName = "javaxSwing";
                             String internal = "sun.awt.AppContext";
                             Object sunrise = org.sunrise.awt.Thing.class;
+                            Object nestedSun = org.example.sun.awt.Thing.class;
+                            Object nestedAwt = org.example.java.awt.Thing.class;
+                            Object spacedSwing = org.example . javax . swing.Thing.class;
+                            Object field = this.javafx;
                         }
                         """);
         List<String> found = violations(findings(planted), List.of());
@@ -194,7 +205,8 @@ class NoUiToolkitSourceGuardTest
                 "p/SpacedAwt.java:1: java.awt.EventQueue", "p/WildcardAwt.java:1: java.awt.*",
                 "p/SunInternals.java:1: sun.awt.AppContext",
                 "p/SunInternals.java:2: sun.swing.SwingUtilities2",
-                "p/ComSunSwing.java:1: com.sun.java.swing.plaf.windows.WindowsLookAndFeel"), found,
+                "p/ComSunSwing.java:1: com.sun.java.swing.plaf.windows.WindowsLookAndFeel",
+                "p/ComSunAwt.java:1: com.sun.awt.AWTUtilities"), found,
                 "one finding per planted violation, none for p/Fine.java");
     }
 
