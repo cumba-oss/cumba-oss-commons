@@ -44,8 +44,11 @@ import org.junit.jupiter.api.Test;
  * entry's {@code use} text, not checked.
  * </p>
  * <p>
- * ⚑ The same guard lives in every module of cumba-commons (PLAN-swing-commons-extraction phase 6
- * findings); only the package, the floors, the anchors and {@link #ALLOWED} differ.
+ * ⚑ The same guard lives in every module of cumba-commons and in the four cumba-oss-commons modules
+ * that twin one - bootstrap, entitlement, help and web-api (PLAN-swing-commons-extraction phase 6
+ * findings); only the package, the floors, the anchors and {@link #ALLOWED} differ. The
+ * databrowser-meta checker {@code check_guard_copies.py} keeps the copies identical outside that
+ * constants block.
  * </p>
  */
 class NoUiToolkitSourceGuardTest
