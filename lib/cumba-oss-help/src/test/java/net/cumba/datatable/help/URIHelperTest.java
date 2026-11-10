@@ -87,6 +87,20 @@ class URIHelperTest
     }
 
 
+    /**
+     * A blank but present fragment ({@code …/AE.xpt#}) is a fragment component all the same:
+     * {@link File#File(URI)} refuses it, so it is dropped like any other.
+     */
+    @Test
+    void testAsFileWithBlankFragmentDropsFragment()
+    {
+        URI uri = URI.create("file:///tmp/AE.xpt#");
+        File file = URIHelper.asFile(uri);
+        assertNotNull(file);
+        assertEquals(new File(URI.create("file:///tmp/AE.xpt")), file);
+    }
+
+
     @Test
     void testReplaceFragmentSetsNewFragment()
     {

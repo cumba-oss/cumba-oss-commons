@@ -93,7 +93,9 @@ public final class URIHelper
         {
             return hostPath.toFile();
         }
-        if (!CDT.isEmptyOrNull(aUri.getFragment()))
+        // A blank but present fragment ("…/AE.xpt#") is a fragment component too: File(URI)
+        // refuses it, so test presence, not content.
+        if (aUri.getRawFragment() != null)
         {
             return new File(replaceFragment(aUri, null));
         }
