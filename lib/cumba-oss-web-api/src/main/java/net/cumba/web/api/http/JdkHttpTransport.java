@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
@@ -47,11 +48,22 @@ public final class JdkHttpTransport implements HttpTransport, AutoCloseable
      * response headers (applied to every outgoing {@link java.net.http.HttpRequest}, a timeout is a
      * {@link java.net.http.HttpTimeoutException}) and then every read of the response body that
      * finds no data (a timeout is a {@link SocketTimeoutException} naming the URI). Only silence
-     * counts: a body that keeps delivering, such as a long stream of server-sent events, may take
-     * any time in total. Hung sockets used to wedge OSB / CDISC Library calls indefinitely; a
-     * finite timeout converts them into a normal {@link IOException}.
+     * counts: a body that keeps delivering may take any time in total. A {@code text/event-stream}
+     * body is bounded by {@link #EVENT_STREAM_IDLE_TIMEOUT} instead. Hung sockets used to wedge OSB
+     * / CDISC Library calls indefinitely; a finite timeout converts them into a normal
+     * {@link IOException}.
      */
     public static final Duration DEFAULT_REQUEST_TIMEOUT = Duration.ofSeconds(60);
+
+    /**
+     * How long a read of a {@code text/event-stream} body (server-sent events, the streamed answers
+     * of the AI adapters) may find no data: 10 minutes, or the request timeout if that is longer. A
+     * reasoning model can legitimately send nothing for well over a minute before its first token,
+     * and not every provider promises keep-alive events (OpenAI's stream does not), so the ordinary
+     * request timeout would cut such an answer off. The bound stays finite so a dead stream still
+     * ends. With a {@code null} request timeout no body read is bounded.
+     */
+    public static final Duration EVENT_STREAM_IDLE_TIMEOUT = Duration.ofMinutes(10);
 
     /**
      * Ends stalled body reads for every transport: one daemon thread, started by the executor on
@@ -62,6 +74,8 @@ public final class JdkHttpTransport implements HttpTransport, AutoCloseable
     private final HttpClient client;
 
     private final Duration requestTimeout;
+
+    private final Duration eventStreamIdleTimeout;
 
     /**
      * Creates a transport with a default {@link HttpClient} (30s connect timeout, follow redirects)
@@ -92,8 +106,19 @@ public final class JdkHttpTransport implements HttpTransport, AutoCloseable
      */
     public JdkHttpTransport(HttpClient client, Duration requestTimeout)
     {
+        this(client, requestTimeout, EVENT_STREAM_IDLE_TIMEOUT);
+    }
+
+
+    /**
+     * Visible for tests: a transport with the {@linkplain #EVENT_STREAM_IDLE_TIMEOUT event-stream
+     * bound} injected, so a test of a silent stream need not wait the production bound out.
+     */
+    JdkHttpTransport(HttpClient client, Duration requestTimeout, Duration eventStreamIdleTimeout)
+    {
         this.client = client;
         this.requestTimeout = requestTimeout;
+        this.eventStreamIdleTimeout = eventStreamIdleTimeout;
     }
 
 
@@ -147,11 +172,14 @@ public final class JdkHttpTransport implements HttpTransport, AutoCloseable
             // Decode gzip transparently. The check uses the JDK's case-insensitive header view; our
             // own header map copy above is a plain HashMap and would be case-sensitive.
             // The JDK's request timeout ends with the response headers; the body's reads are
-            // bounded here, below the gzip decoder so its header read is covered too.
+            // bounded here, below the gzip decoder so its header read is covered too; an event
+            // stream gets its own, longer silence bound.
             InputStream body = jdkResponse.body();
-            if (body != null && requestTimeout != null)
+            Duration idleTimeout = bodyIdleTimeout(
+                    jdkResponse.headers().firstValue("Content-Type"));
+            if (body != null && idleTimeout != null)
             {
-                body = new IdleTimeoutInputStream(body, request.uri(), requestTimeout,
+                body = new IdleTimeoutInputStream(body, request.uri(), idleTimeout,
                         JdkHttpTransport::scheduleOnWatchdog);
             }
             boolean gzip = jdkResponse.headers().firstValue("Content-Encoding")
@@ -173,6 +201,30 @@ public final class JdkHttpTransport implements HttpTransport, AutoCloseable
             Thread.currentThread().interrupt();
             throw new IOException("HTTP request interrupted: " + request, e);
         }
+    }
+
+
+    /**
+     * The bound of each body read for a response of the given {@code Content-Type}: the
+     * {@linkplain #EVENT_STREAM_IDLE_TIMEOUT event-stream bound} for {@code text/event-stream}
+     * (never shorter than the request timeout), the request timeout otherwise, {@code null} (no
+     * bound) without a request timeout. Package-private for tests.
+     */
+    @Nullable
+    Duration bodyIdleTimeout(Optional<String> aContentType)
+    {
+        if (requestTimeout == null)
+        {
+            return null;
+        }
+        boolean eventStream = aContentType
+                .map(value -> value.split(";", 2)[0].strip().equalsIgnoreCase("text/event-stream"))
+                .orElse(false);
+        if (eventStream && eventStreamIdleTimeout.compareTo(requestTimeout) > 0)
+        {
+            return eventStreamIdleTimeout;
+        }
+        return requestTimeout;
     }
 
 

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -20,6 +21,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
@@ -101,8 +103,8 @@ class JdkHttpTransportBodyTimeoutTest
     @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = ThreadMode.SEPARATE_THREAD)
     void aSlowButSteadyStreamIsNotCutOff() throws Exception
     {
-        // A streamed answer (server-sent events) may last far longer than the timeout as a whole;
-        // only silence counts. Six chunks 200 ms apart run 1.2 s against a 500 ms bound.
+        // A streamed body may last far longer than the timeout as a whole; only silence counts.
+        // Six chunks 200 ms apart run 1.2 s against a 500 ms bound.
         int chunks = 6;
         try (DrippingServer server = new DrippingServer(chunks, 200);
                 JdkHttpTransport transport = new JdkHttpTransport(HttpClient.newHttpClient(),
@@ -139,6 +141,101 @@ class JdkHttpTransportBodyTimeoutTest
                 assertEquals("chunk-0\nchunk-1\n", new String(all, StandardCharsets.US_ASCII));
             }
         }
+    }
+
+
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = ThreadMode.SEPARATE_THREAD)
+    void anEventStreamSilentLongerThanTheRequestTimeoutSurvives() throws Exception
+    {
+        // A reasoning model may stay silent well over the request timeout before its first token.
+        // 1 s pauses against a 300 ms request timeout and a 3 s event-stream bound.
+        try (DrippingServer server = new DrippingServer(2, 1_000,
+                "text/event-stream; charset=utf-8");
+                JdkHttpTransport transport = new JdkHttpTransport(HttpClient.newHttpClient(),
+                        Duration.ofMillis(300), Duration.ofSeconds(3)))
+        {
+            try (HttpResponse response = transport.send(HttpRequest.get(server.uri()).build()))
+            {
+                byte[] all = response.body().readAllBytes();
+                assertEquals("chunk-0\nchunk-1\n", new String(all, StandardCharsets.US_ASCII));
+            }
+        }
+    }
+
+
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = ThreadMode.SEPARATE_THREAD)
+    void anEventStreamSilentBeyondItsBoundFailsNamed() throws Exception
+    {
+        try (DrippingServer server = new DrippingServer(2, 5_000, "Text/Event-Stream");
+                JdkHttpTransport transport = new JdkHttpTransport(HttpClient.newHttpClient(),
+                        Duration.ofMillis(300), Duration.ofMillis(800)))
+        {
+            try (HttpResponse response = transport.send(HttpRequest.get(server.uri()).build()))
+            {
+                // Owned by response, whose try-with-resources closes it.
+                @SuppressWarnings("PMD.CloseResource")
+                InputStream body = response.body();
+                SocketTimeoutException failure = assertThrows(SocketTimeoutException.class,
+                        body::read);
+                assertTrue(failure.getMessage().startsWith(server.uri() + ": no data for 800 ms"),
+                        failure.getMessage());
+            }
+        }
+    }
+
+
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = ThreadMode.SEPARATE_THREAD)
+    void anOrdinaryBodyKeepsTheRequestTimeout() throws Exception
+    {
+        // The same 1 s silence that an event stream survives fails any other body.
+        try (DrippingServer server = new DrippingServer(2, 1_000, "application/json");
+                JdkHttpTransport transport = new JdkHttpTransport(HttpClient.newHttpClient(),
+                        Duration.ofMillis(300), Duration.ofSeconds(3)))
+        {
+            try (HttpResponse response = transport.send(HttpRequest.get(server.uri()).build()))
+            {
+                // Owned by response, whose try-with-resources closes it.
+                @SuppressWarnings("PMD.CloseResource")
+                InputStream body = response.body();
+                SocketTimeoutException failure = assertThrows(SocketTimeoutException.class,
+                        body::read);
+                assertTrue(failure.getMessage().startsWith(server.uri() + ": no data for 300 ms"),
+                        failure.getMessage());
+            }
+        }
+    }
+
+
+    @Test
+    void theIdleBoundFollowsTheContentType()
+    {
+        Duration request = Duration.ofSeconds(60);
+        Duration events = JdkHttpTransport.EVENT_STREAM_IDLE_TIMEOUT;
+        HttpClient client = HttpClient.newHttpClient();
+        try (JdkHttpTransport transport = new JdkHttpTransport(client, request))
+        {
+            assertEquals(request, transport.bodyIdleTimeout(Optional.empty()));
+            assertEquals(request, transport.bodyIdleTimeout(Optional.of("application/json")));
+            assertEquals(request, transport.bodyIdleTimeout(Optional.of("text/event-streamx")));
+            assertEquals(events, transport.bodyIdleTimeout(Optional.of("text/event-stream")));
+            assertEquals(events,
+                    transport.bodyIdleTimeout(Optional.of(" Text/Event-Stream ;charset=UTF-8")));
+        }
+        Duration longer = events.plusMinutes(5);
+        try (JdkHttpTransport transport = new JdkHttpTransport(HttpClient.newHttpClient(), longer))
+        {
+            assertEquals(longer, transport.bodyIdleTimeout(Optional.of("text/event-stream")),
+                    "the event-stream bound never shortens a longer request timeout");
+        }
+        try (JdkHttpTransport transport = new JdkHttpTransport(HttpClient.newHttpClient(), null))
+        {
+            assertNull(transport.bodyIdleTimeout(Optional.of("text/event-stream")),
+                    "no request timeout means no body bound at all");
+        }
+        assertEquals(Duration.ofMinutes(10), events);
     }
 
 
@@ -208,7 +305,7 @@ class JdkHttpTransportBodyTimeoutTest
     }
 
 
-    /** Sends a chunked body of {@code chunk-<i>\n} lines, a fixed pause apart. */
+    /** Sends a chunked body of {@code chunk-<i>\n} lines, a fixed pause before each. */
     private static final class DrippingServer implements AutoCloseable
     {
 
@@ -216,8 +313,14 @@ class JdkHttpTransportBodyTimeoutTest
 
         private final Thread thread;
 
-        @SuppressWarnings("PMD.EmptyCatchBlock")
         DrippingServer(int aChunks, long aPauseMillis) throws IOException
+        {
+            this(aChunks, aPauseMillis, "text/plain");
+        }
+
+
+        @SuppressWarnings("PMD.EmptyCatchBlock")
+        DrippingServer(int aChunks, long aPauseMillis, String aContentType) throws IOException
         {
             socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
             thread = Thread.ofPlatform().daemon().start(() ->
@@ -226,7 +329,7 @@ class JdkHttpTransportBodyTimeoutTest
                 {
                     readRequestHead(client.getInputStream());
                     OutputStream out = client.getOutputStream();
-                    out.write(("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
+                    out.write(("HTTP/1.1 200 OK\r\nContent-Type: " + aContentType + "\r\n"
                             + "Transfer-Encoding: chunked\r\n\r\n")
                                     .getBytes(StandardCharsets.US_ASCII));
                     out.flush();
