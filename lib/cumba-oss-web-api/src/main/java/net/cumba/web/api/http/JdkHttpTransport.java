@@ -11,11 +11,13 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.GZIPInputStream;
+import org.jspecify.annotations.Nullable;
 
 /**
  * {@link HttpTransport} implementation backed by {@link java.net.http.HttpClient}.
@@ -149,7 +151,8 @@ public final class JdkHttpTransport implements HttpTransport, AutoCloseable
             InputStream body = jdkResponse.body();
             if (body != null && requestTimeout != null)
             {
-                body = new IdleTimeoutInputStream(body, request.uri(), requestTimeout);
+                body = new IdleTimeoutInputStream(body, request.uri(), requestTimeout,
+                        JdkHttpTransport::scheduleOnWatchdog);
             }
             boolean gzip = jdkResponse.headers().firstValue("Content-Encoding")
                     .filter(value -> value.equalsIgnoreCase("gzip")).isPresent();
@@ -307,92 +310,113 @@ public final class JdkHttpTransport implements HttpTransport, AutoCloseable
         client.close();
     }
 
+
+    private static Future<?> scheduleOnWatchdog(Runnable aAlarm, Duration aDelay)
+    {
+        return WATCHDOG.schedule(aAlarm, aDelay.toNanos(), TimeUnit.NANOSECONDS);
+    }
+
+    /**
+     * Schedules the alarm of one body read. Package-private so a test can fire an alarm at the
+     * exact moment it needs instead of racing a clock.
+     */
+    @FunctionalInterface
+    interface AlarmScheduler
+    {
+
+        /**
+         * Runs {@code aAlarm} after {@code aDelay} unless the returned future is cancelled first.
+         */
+        Future<?> schedule(Runnable aAlarm, Duration aDelay);
+    }
+
+
     /**
      * A response body whose every read is bounded: when a read finds no data within the timeout,
      * the watchdog closes the JDK body stream, which ends the blocked read, and the read fails with
      * {@link #bodyTimedOut}. The time between reads is the caller's and is not bounded.
      */
-    private static final class IdleTimeoutInputStream extends FilterInputStream
+    static final class IdleTimeoutInputStream extends FilterInputStream
     {
 
         private final URI uri;
 
         private final Duration timeout;
 
+        private final AlarmScheduler alarms;
+
         private volatile boolean timedOut;
 
-        IdleTimeoutInputStream(InputStream aIn, URI aUri, Duration aTimeout)
+        IdleTimeoutInputStream(InputStream aIn, URI aUri, Duration aTimeout, AlarmScheduler aAlarms)
         {
             super(aIn);
             uri = aUri;
             timeout = aTimeout;
+            alarms = aAlarms;
         }
 
 
         @Override
         public int read() throws IOException
         {
-            ScheduledFuture<?> alarm = arm();
-            try
-            {
-                return super.read();
-            }
-            catch (IOException e)
-            {
-                throw renamed(e);
-            }
-            finally
-            {
-                alarm.cancel(false);
-            }
+            return (int) bounded(super::read);
         }
 
 
         @Override
         public int read(byte[] aBuffer, int aOffset, int aLength) throws IOException
         {
-            ScheduledFuture<?> alarm = arm();
-            try
-            {
-                return super.read(aBuffer, aOffset, aLength);
-            }
-            catch (IOException e)
-            {
-                throw renamed(e);
-            }
-            finally
-            {
-                alarm.cancel(false);
-            }
+            return (int) bounded(() -> super.read(aBuffer, aOffset, aLength));
         }
 
 
         @Override
         public long skip(long aCount) throws IOException
         {
-            ScheduledFuture<?> alarm = arm();
-            try
-            {
-                return super.skip(aCount);
-            }
-            catch (IOException e)
-            {
-                throw renamed(e);
-            }
-            finally
-            {
-                alarm.cancel(false);
-            }
+            return bounded(() -> super.skip(aCount));
         }
 
 
-        private ScheduledFuture<?> arm() throws SocketTimeoutException
+        /**
+         * Runs one read under its own alarm. The read's completion and the alarm are mutually
+         * exclusive: whichever settles the alarm's state first decides the read. A read that
+         * completed first is a success and its alarm, however late it runs, does nothing; an alarm
+         * that fired first closes the stream and the read fails as timed out, even if bytes arrived
+         * meanwhile.
+         */
+        private long bounded(BodyRead aRead) throws IOException
         {
             if (timedOut)
             {
                 throw bodyTimedOut(uri, timeout);
             }
-            return WATCHDOG.schedule(this::expire, timeout.toNanos(), TimeUnit.NANOSECONDS);
+            ReadAlarm alarm = new ReadAlarm();
+            alarm.arm(alarms.schedule(alarm, timeout));
+            long result = 0;
+            IOException failure = null;
+            boolean readFirst;
+            try
+            {
+                result = aRead.run();
+            }
+            catch (IOException e)
+            {
+                failure = e;
+            }
+            finally
+            {
+                // Also on an unchecked failure, so its alarm can no longer close the stream.
+                readFirst = alarm.complete();
+            }
+            if (!readFirst)
+            {
+                throw failure == null ? bodyTimedOut(uri, timeout) : named(failure);
+            }
+            if (failure != null)
+            {
+                throw failure;
+            }
+            return result;
         }
 
 
@@ -411,15 +435,71 @@ public final class JdkHttpTransport implements HttpTransport, AutoCloseable
         }
 
 
-        private IOException renamed(IOException aFailure)
+        private SocketTimeoutException named(IOException aFailure)
         {
-            if (!timedOut)
-            {
-                return aFailure;
-            }
             SocketTimeoutException named = bodyTimedOut(uri, timeout);
             named.initCause(aFailure);
             return named;
+        }
+
+        /** One read of the body, of any of the three kinds. */
+        @FunctionalInterface
+        private interface BodyRead
+        {
+
+            long run() throws IOException;
+        }
+
+
+        /**
+         * The alarm of one read: {@code READING} until the read completes ({@code DONE}) or the
+         * alarm fires ({@code TIMED_OUT}), whichever wins the compare-and-set.
+         */
+        private final class ReadAlarm implements Runnable
+        {
+
+            private static final int READING = 0;
+
+            private static final int DONE = 1;
+
+            private static final int TIMED_OUT = 2;
+
+            private final AtomicInteger state = new AtomicInteger(READING);
+
+            private volatile @Nullable Future<?> scheduled;
+
+            void arm(Future<?> aScheduled)
+            {
+                scheduled = aScheduled;
+            }
+
+
+            @Override
+            public void run()
+            {
+                if (state.compareAndSet(READING, TIMED_OUT))
+                {
+                    expire();
+                }
+            }
+
+
+            /**
+             * Settles the read as completed; {@code false} if the alarm won first.
+             */
+            boolean complete()
+            {
+                if (!state.compareAndSet(READING, DONE))
+                {
+                    return false;
+                }
+                Future<?> pending = scheduled;
+                if (pending != null)
+                {
+                    pending.cancel(false);
+                }
+                return true;
+            }
         }
     }
 }
