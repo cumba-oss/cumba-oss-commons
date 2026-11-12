@@ -61,7 +61,7 @@ class NoUiToolkitSourceGuardTest
     private static final int MIN_MAIN_FILES = 6;
 
     /** Every test source file of this module, this one included (same rule as above). */
-    private static final int MIN_TEST_FILES = 13;
+    private static final int MIN_TEST_FILES = 14;
 
     /** A main file the scan must have read: the module's oldest helper. */
     private static final String MAIN_ANCHOR = "src/main/java/net/cumba/datatable/help/CDT.java";

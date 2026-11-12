@@ -61,7 +61,7 @@ class NoUiToolkitSourceGuardTest
     private static final int MIN_MAIN_FILES = 26;
 
     /** Every test source file of this module, this one included (same rule as above). */
-    private static final int MIN_TEST_FILES = 46;
+    private static final int MIN_TEST_FILES = 48;
 
     /** A main file the scan must have read: the API client base. */
     private static final String MAIN_ANCHOR = "src/main/java/net/cumba/web/api/AbstractApiClient.java";

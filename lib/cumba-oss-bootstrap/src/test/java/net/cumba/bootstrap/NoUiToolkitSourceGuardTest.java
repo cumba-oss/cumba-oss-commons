@@ -58,10 +58,10 @@ class NoUiToolkitSourceGuardTest
      * Every main source file of this module: fewer means the scan looked in the wrong place, or a
      * file left its reach (re-seat it, with the reason, when a file is removed on purpose).
      */
-    private static final int MIN_MAIN_FILES = 27;
+    private static final int MIN_MAIN_FILES = 28;
 
     /** Every test source file of this module, this one included (same rule as above). */
-    private static final int MIN_TEST_FILES = 35;
+    private static final int MIN_TEST_FILES = 37;
 
     /** A main file the scan must have read: the launcher's entry point. */
     private static final String MAIN_ANCHOR = "src/main/java/net/cumba/bootstrap/Bootstrap.java";
