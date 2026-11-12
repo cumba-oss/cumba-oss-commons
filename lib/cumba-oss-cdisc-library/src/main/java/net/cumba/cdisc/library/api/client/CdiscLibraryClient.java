@@ -1,6 +1,5 @@
 package net.cumba.cdisc.library.api.client;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
@@ -45,7 +44,6 @@ import net.cumba.datatable.help.CDT;
 import net.cumba.web.api.ApiResource;
 import net.cumba.web.api.Link;
 import net.cumba.web.api.cache.ApiCache;
-import net.cumba.web.api.cache.GzipFileApiCache;
 import net.cumba.web.api.http.HttpTransport;
 import net.cumba.web.api.http.JdkHttpTransport;
 import net.cumba.web.api.json.JsonApiClient;
@@ -90,10 +88,6 @@ public final class CdiscLibraryClient extends JsonApiClient
     public static final String ENV_CDISC_API_URL = "CDISC_API_URL";
 
     public static final String SP_CDISC_API_URL = "cdisc.library.api.url";
-
-    public static final String ENV_CDISC_API_CACHE = "CDISC_API_CACHE";
-
-    public static final String SP_CDISC_API_CACHE = "cdisc.library.api.cache";
 
     public static final String DEFAULT_BASE_URL = "https://api.library.cdisc.org/api/";
 
@@ -279,39 +273,6 @@ public final class CdiscLibraryClient extends JsonApiClient
         }
         // isBlankOrNull == false guarantees a non-null value; NullAway can't model the guard.
         return Objects.requireNonNull(apiUrl);
-    }
-
-
-    /**
-     * Creates the response cache in the configured directory: {@value #ENV_CDISC_API_CACHE}, else
-     * the system property {@value #SP_CDISC_API_CACHE}, else {@code .cdiscApiCache} in the user's
-     * home directory. Entries are gzip-compressed {@code .json} files.
-     *
-     * <p>
-     * ⚠ The library browser's cache (the data browser's CDISC Library provider), never a metadata
-     * store seed's: a seed from a key reads and writes no response cache
-     * (PLAN-feature-seed-from-cdisc-api SC-Q4 / SC-Q7), so {@code CDISC_API_CACHE} feeds no seed.
-     * </p>
-     *
-     * @return a new cache over that directory.
-     */
-    public static ApiCache getCache()
-    {
-        String configured = retrieveSystemProperty(ENV_CDISC_API_CACHE, SP_CDISC_API_CACHE);
-        String cacheDir;
-        if (CDT.isBlankOrNull(configured))
-        {
-            cacheDir = new File(System.getProperty("user.home"), ".cdiscApiCache")
-                    .getAbsolutePath();
-        }
-        else
-        {
-            // isBlankOrNull == false guarantees a non-null value; NullAway can't model the guard.
-            cacheDir = Objects.requireNonNull(configured);
-        }
-        Path cachePath = new File(cacheDir).toPath();
-
-        return new GzipFileApiCache(cachePath, ".json");
     }
 
 

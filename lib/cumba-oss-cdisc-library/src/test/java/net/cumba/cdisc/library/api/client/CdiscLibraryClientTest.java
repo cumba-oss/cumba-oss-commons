@@ -13,7 +13,6 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import net.cumba.cdisc.library.api.model.adam.AdamProduct;
@@ -728,62 +727,5 @@ class CdiscLibraryClientTest
         assertThrows(IllegalArgumentException.class,
                 () -> CdiscLibraryClient.builder().apiKey("   "));
         assertThrows(IllegalArgumentException.class, () -> CdiscLibraryClient.builder().apiKey(""));
-    }
-
-
-    /**
-     * BT-C-02 rows 11-12: both sides of the cache-directory guard. The resolved root is asserted by
-     * writing through the cache and locating the file, since the cache directory itself is not
-     * exposed.
-     */
-    @Test
-    void getCacheResolvesConfiguredDirectoryAndHomeDefault(@TempDir Path tempDir) throws IOException
-    {
-        assumeTrue(System.getenv(CdiscLibraryClient.ENV_CDISC_API_CACHE) == null,
-                "CDISC_API_CACHE must be unset for this test");
-        String previousProp = System.getProperty(CdiscLibraryClient.SP_CDISC_API_CACHE);
-        String previousHome = System.getProperty("user.home");
-        Path home = tempDir.resolve("home");
-        Path configured = tempDir.resolve("configured");
-        try
-        {
-            System.setProperty("user.home", home.toString());
-            System.clearProperty(CdiscLibraryClient.SP_CDISC_API_CACHE);
-            CdiscLibraryClient.getCache().write("/mdr/probe-default",
-                    "{}".getBytes(StandardCharsets.UTF_8));
-            assertTrue(containsFile(home.resolve(".cdiscApiCache")),
-                    "default cache must be rooted at <user.home>/.cdiscApiCache");
-
-            System.setProperty(CdiscLibraryClient.SP_CDISC_API_CACHE, configured.toString());
-            CdiscLibraryClient.getCache().write("/mdr/probe-configured",
-                    "{}".getBytes(StandardCharsets.UTF_8));
-            assertTrue(containsFile(configured),
-                    "configured cache must be rooted at the configured directory");
-        }
-        finally
-        {
-            System.setProperty("user.home", previousHome);
-            if (previousProp == null)
-            {
-                System.clearProperty(CdiscLibraryClient.SP_CDISC_API_CACHE);
-            }
-            else
-            {
-                System.setProperty(CdiscLibraryClient.SP_CDISC_API_CACHE, previousProp);
-            }
-        }
-    }
-
-
-    private static boolean containsFile(Path root) throws IOException
-    {
-        if (!Files.isDirectory(root))
-        {
-            return false;
-        }
-        try (java.util.stream.Stream<Path> walk = Files.walk(root))
-        {
-            return walk.anyMatch(Files::isRegularFile);
-        }
     }
 }
