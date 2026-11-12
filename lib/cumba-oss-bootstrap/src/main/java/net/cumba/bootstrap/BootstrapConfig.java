@@ -34,11 +34,16 @@ import java.util.Set;
  *            the {@code [bootstrap] single-instance} value (pre-interpolation): the instance scope
  *            of the single-instance gate; empty when the config declares none, which keeps the gate
  *            out of the start entirely
+ * @param profile
+ *            the {@code [bootstrap] profile} value (pre-interpolation): the default of the
+ *            <em>profile directory</em>, which also switches the launcher argument
+ *            {@value Launcher#PROFILE_ARG} on; empty when the config declares none, which leaves
+ *            the arguments untouched and publishes no {@value Launcher#PROFILE_DIR_PROPERTY}
  */
 public record BootstrapConfig(Path source, Optional<String> mainClass,
         ClassLoaderMode classLoaderMode, List<Map.Entry<String, String>> properties,
         List<String> classpathEntries, List<String> userConfigCandidates, Set<String> reservedKeys,
-        Optional<String> singleInstanceDir)
+        Optional<String> singleInstanceDir, Optional<String> profile)
 {
 
     /**
@@ -99,5 +104,35 @@ public record BootstrapConfig(Path source, Optional<String> mainClass,
     {
         this(source, mainClass, classLoaderMode, properties, classpathEntries, userConfigCandidates,
                 reservedKeys, Optional.empty());
+    }
+
+
+    /**
+     * A config without a profile directory.
+     *
+     * @param source
+     *            the file this config was read from
+     * @param mainClass
+     *            the target {@code main} class, if declared
+     * @param classLoaderMode
+     *            delegation strategy for the assembled classpath
+     * @param properties
+     *            ordered {@code [properties]} key/value pairs
+     * @param classpathEntries
+     *            ordered {@code [classpath]} entries
+     * @param userConfigCandidates
+     *            ordered {@code [bootstrap] user-config} candidates
+     * @param reservedKeys
+     *            keys declared by {@code [bootstrap] reserved}
+     * @param singleInstanceDir
+     *            the {@code [bootstrap] single-instance} value
+     */
+    public BootstrapConfig(Path source, Optional<String> mainClass, ClassLoaderMode classLoaderMode,
+            List<Map.Entry<String, String>> properties, List<String> classpathEntries,
+            List<String> userConfigCandidates, Set<String> reservedKeys,
+            Optional<String> singleInstanceDir)
+    {
+        this(source, mainClass, classLoaderMode, properties, classpathEntries, userConfigCandidates,
+                reservedKeys, singleInstanceDir, Optional.empty());
     }
 }

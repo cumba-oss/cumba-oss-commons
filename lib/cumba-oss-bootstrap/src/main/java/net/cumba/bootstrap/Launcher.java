@@ -38,6 +38,15 @@ import org.jspecify.annotations.Nullable;
  * application. Without the key the gate is not touched and nothing is published.
  *
  * <p>
+ * A config naming {@code [bootstrap] profile = <expression>} has a <em>profile directory</em>: the
+ * launcher argument {@value #PROFILE_ARG} (both forms, stripped from the arguments the gate and the
+ * target see) wins over the expression, and the absolute result is published as
+ * {@value #PROFILE_DIR_PROPERTY} right after {@code bootstrap.dir} - before the snapshot and the
+ * bundled {@code [properties]} - so {@code user-config} and {@code single-instance} may name it.
+ * The launcher names no application key: which inputs the expression reads is the config's business
+ * (see {@link ProfileOption}). Without the key the arguments are untouched.
+ *
+ * <p>
  * {@link #launch} mutates global JVM state (system properties and the thread context classloader)
  * and does not restore it; it is intended for a one-shot launcher process, not for repeated or
  * concurrent invocation inside a hosting JVM.
@@ -86,6 +95,21 @@ public final class Launcher
      */
     public static final String NEW_INSTANCE_ARG = "--new-instance";
 
+    /**
+     * Command-line argument choosing the profile directory, {@code --profile DIR} or
+     * {@code --profile=DIR}; recognised and stripped only in a config that names
+     * {@code [bootstrap] profile}.
+     */
+    public static final String PROFILE_ARG = "--profile";
+
+    /**
+     * System property the launcher publishes for the target program: the absolute, normalised
+     * profile directory. Only a config that names {@code [bootstrap] profile} publishes it;
+     * otherwise, and when its default cannot be resolved, it is cleared. Same contract as
+     * {@link #USER_CONFIG_APPLIED_PROPERTY}.
+     */
+    public static final String PROFILE_DIR_PROPERTY = "bootstrap.profile.dir";
+
     /** The gate, replaceable by a test; {@code null} means the real {@link InstanceGate}. */
     private static @Nullable Gate gateOverride;
 
@@ -120,7 +144,8 @@ public final class Launcher
      * @param config
      *            the parsed config
      * @param args
-     *            command-line arguments to pass through to the target {@code main}
+     *            command-line arguments to pass through to the target {@code main} (without the
+     *            {@value #PROFILE_ARG} tokens when the config names {@code [bootstrap] profile})
      * @param protectionDomain
      *            the launcher's protection domain (used for the manifest main-class fallback)
      * @throws Exception
@@ -133,15 +158,20 @@ public final class Launcher
     {
         Path baseDir = configDirectory(config.source());
         System.setProperty(BOOTSTRAP_DIR_PROPERTY, baseDir.toString());
-        // Taken AFTER bootstrap.dir and BEFORE the bundled [properties]: the user overlay's
-        // ${sys:...} must see the JVM's own properties and the command line, not the bundled
-        // values - otherwise ${sys:k:-v} in the user file could never let a -D win.
-        Properties snapshot = (Properties) System.getProperties().clone();
-
         Map<String, String> resolvedProperties = new LinkedHashMap<>();
         resolvedProperties.put(BOOTSTRAP_DIR_PROPERTY, baseDir.toString());
         VariableResolver resolver = new VariableResolver(System::getenv, System::getProperty,
                 resolvedProperties);
+
+        // After bootstrap.dir and BEFORE the snapshot and the bundled [properties]: the overlay
+        // candidates and the gate's scope may name ${bootstrap.profile.dir}, and an installation
+        // [properties] value must never move the user's profile.
+        String[] targetArgs = applyProfile(config, args, resolver, resolvedProperties);
+
+        // Taken AFTER bootstrap.dir and BEFORE the bundled [properties]: the user overlay's
+        // ${sys:...} must see the JVM's own properties and the command line, not the bundled
+        // values - otherwise ${sys:k:-v} in the user file could never let a -D win.
+        Properties snapshot = (Properties) System.getProperties().clone();
 
         applyProperties(config.properties(), config.source(), resolver, resolvedProperties);
 
@@ -165,7 +195,7 @@ public final class Launcher
             System.clearProperty(UserConfig.CANDIDATES_PROPERTY);
         }
 
-        if (config.singleInstanceDir().isPresent() && !passGate(config, args, resolver))
+        if (config.singleInstanceDir().isPresent() && !passGate(config, targetArgs, resolver))
         {
             // handed off: the primary has the files, this JVM exits without the application
             return;
@@ -173,7 +203,40 @@ public final class Launcher
 
         ClassLoader loader = createClassLoader(classpath, config.classLoaderMode());
         Thread.currentThread().setContextClassLoader(loader);
-        invokeMain(mainClassName, loader, args);
+        invokeMain(mainClassName, loader, targetArgs);
+    }
+
+
+    /**
+     * The profile directory ({@code [bootstrap] profile}; see {@link ProfileOption}): publishes
+     * {@value #PROFILE_DIR_PROPERTY} and strips the {@value #PROFILE_ARG} tokens. Without the key
+     * the arguments are returned as they are and nothing is published; a value set on the command
+     * line is cleared then, and when the default cannot be resolved, so a stale value cannot claim
+     * a profile.
+     *
+     * @return the arguments for the gate and the target {@code main}
+     */
+    private static String[] applyProfile(BootstrapConfig config, String[] args,
+            VariableResolver resolver, Map<String, String> resolvedProperties)
+    {
+        if (config.profile().isEmpty())
+        {
+            System.clearProperty(PROFILE_DIR_PROPERTY);
+            return args;
+        }
+        ProfileOption.Resolution profile = ProfileOption.resolve(config.profile().get(),
+                config.source(), args, resolver, System.err::println);
+        Optional<Path> directory = profile.directory();
+        if (directory.isPresent())
+        {
+            System.setProperty(PROFILE_DIR_PROPERTY, directory.get().toString());
+            resolvedProperties.put(PROFILE_DIR_PROPERTY, directory.get().toString());
+        }
+        else
+        {
+            System.clearProperty(PROFILE_DIR_PROPERTY);
+        }
+        return profile.args().toArray(String[]::new);
     }
 
 

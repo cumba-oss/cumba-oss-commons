@@ -323,4 +323,31 @@ class ConfigParserTest
         assertEquals("test.conf:2: empty value for [bootstrap] key 'single-instance'",
                 ex.getMessage());
     }
+
+
+    @Test
+    void profileDeclaresTheDefaultAndSwitchesTheArgumentOn()
+    {
+        assertEquals(Optional.empty(), parse("[bootstrap]", "main-class = x.Y").profile(),
+                "absent: no profile, the arguments are untouched");
+        assertEquals(Optional.of("${sys:app.profile:-${sys:user.home}/.app}"),
+                parse("[bootstrap]", "profile = ${sys:app.profile:-${sys:user.home}/.app}")
+                        .profile());
+        assertEquals(Optional.of("b"), parse("[bootstrap]", "profile = a", "profile = b").profile(),
+                "a repeated key overwrites");
+        BootstrapException ex = assertThrows(BootstrapException.class,
+                () -> parse("[bootstrap]", "profile ="));
+        assertEquals("test.conf:2: empty value for [bootstrap] key 'profile'", ex.getMessage());
+    }
+
+
+    @Test
+    void theConvenienceConstructorsDeclareNoProfile()
+    {
+        BootstrapConfig config = new BootstrapConfig(SRC, Optional.empty(),
+                ClassLoaderMode.PARENT_FIRST, List.of(), List.of(), List.of(), Set.of(),
+                Optional.of("scope"));
+        assertEquals(Optional.empty(), config.profile());
+        assertEquals(Optional.of("scope"), config.singleInstanceDir());
+    }
 }

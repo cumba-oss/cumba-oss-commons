@@ -28,6 +28,9 @@ import java.util.Set;
  * <li>{@code [bootstrap] single-instance = <scope>} opts the distribution into the single-instance
  * gate ({@link net.cumba.bootstrap.instance.InstanceGate}); the value is the instance scope, a
  * directory, and may not be empty.
+ * <li>{@code [bootstrap] profile = <expression>} declares the default of the <em>profile
+ * directory</em> and switches the launcher argument {@value Launcher#PROFILE_ARG} on (see
+ * {@link Launcher}); the value may not be empty.
  * </ul>
  *
  * <p>
@@ -66,6 +69,7 @@ public final class ConfigParser
         Set<String> reservedKeys = new LinkedHashSet<>();
         String mainClass = null;
         String singleInstanceDir = null;
+        String profile = null;
         ClassLoaderMode mode = ClassLoaderMode.PARENT_FIRST;
         String section = null;
 
@@ -96,6 +100,7 @@ public final class ConfigParser
                 case "reserved" -> reservedKeys
                         .addAll(keyList(requireValue(kv, source, i), source, i));
                 case "single-instance" -> singleInstanceDir = requireValue(kv, source, i);
+                case "profile" -> profile = requireValue(kv, source, i);
                 default -> throw BootstrapException.at(source, i,
                         "unknown [bootstrap] key '" + kv.getKey() + "'");
                 }
@@ -107,7 +112,7 @@ public final class ConfigParser
         }
         return new BootstrapConfig(source, Optional.ofNullable(mainClass), mode, properties,
                 classpath, userConfigCandidates, reservedKeys,
-                Optional.ofNullable(singleInstanceDir));
+                Optional.ofNullable(singleInstanceDir), Optional.ofNullable(profile));
     }
 
 

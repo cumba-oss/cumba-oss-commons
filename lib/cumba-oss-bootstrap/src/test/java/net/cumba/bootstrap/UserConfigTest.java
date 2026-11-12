@@ -262,7 +262,8 @@ class UserConfigTest
         BootstrapConfig cfg = config();
         for (String key : List.of("bootstrap.dir", "bootstrap.config", "bootstrap.user.config",
                 "bootstrap.user.config.applied", "bootstrap.user.config.candidates",
-                "bootstrap.error.dialog", "classpath.error.mode", "app.dir"))
+                "bootstrap.error.dialog", "classpath.error.mode", "bootstrap.profile.dir",
+                "app.dir"))
         {
             assertTrue(UserConfig.isReserved(cfg, key), key);
         }

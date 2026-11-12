@@ -71,6 +71,7 @@ ${app.home}/classes
 | `user-config` | A candidate location of the user overlay. **Repeatable**, in order. |
 | `reserved`    | Comma-separated keys the user overlay may not set. Repeatable, merged; an empty value or a key with whitespace in it (a missing comma) is an error. |
 | `single-instance` | Opts the distribution into the single-instance gate (see *Single instance*); the value is the instance scope, a directory. An empty value is an error. Absent: the gate does not exist for this distribution. |
+| `profile` | Declares the default of the **profile directory** and switches the `--profile` argument on (see *Profile directory*). An empty value is an error. Absent: arguments are untouched and `bootstrap.profile.dir` is cleared. |
 
 If `main-class` is omitted, the launcher falls back to a
 `Bootstrap-Main-Class` header in its own jar manifest. A `main-class`
@@ -104,7 +105,7 @@ classpath in place of the jars the operator meant to add.
 | `${name}`          | an earlier `[properties]` key, else a system property                |
 | `${env:NAME}`      | environment variable `NAME`                                          |
 | `${sys:name}`      | system property `name`                                               |
-| `${...:-default}`  | the above, using literal `default` if unset **or empty**             |
+| `${...:-default}`  | the above, using literal `default` if unset, empty **or blank**      |
 | `$$`               | a literal `$`                                                        |
 
 A reference that resolves to nothing and has no `:-default` is a hard
@@ -132,7 +133,7 @@ reserved    = app.home, app.lib.dir
 * `user-config` may be repeated; the **first candidate that is an existing
   regular file** is used, and none is the normal case (no overlay).
 * A candidate is resolved **leniently**: a `${...}` reference that is unset
-  or empty **and has no usable default** skips that candidate (so
+  empty or blank **and has no usable default** skips that candidate (so
   `${env:APPDATA}/...` is simply passed over on Linux and macOS). A reference
   whose default resolves is not skipped:
   `${env:XDG_CONFIG_HOME:-${sys:user.home}/.config}` yields `~/.config`. A
@@ -159,7 +160,8 @@ are fixed, so it cannot change what code runs. These keys are **reserved** and
 rejected in the overlay (error naming the file and key): `bootstrap.dir`,
 `bootstrap.config`, `bootstrap.user.config`, `bootstrap.user.config.applied`,
 `bootstrap.user.config.candidates`, `bootstrap.error.dialog`,
-`classpath.error.mode` — plus whatever the bundled config lists in
+`classpath.error.mode`, `bootstrap.profile.dir` and the three
+`bootstrap.instance.*` outcomes (see *Single instance*) — plus whatever the bundled config lists in
 `[bootstrap] reserved`. A key the launcher has already consumed but that is
 not reserved may be set; it only becomes a system property the application
 sees, with no launcher effect.
@@ -275,11 +277,56 @@ key, because the failure to report is often that the config itself cannot be
 read or parsed. Without it — the default, and what console and CLI launchers
 use — only stderr is written. The exit status is `2` either way.
 
+## Profile directory
+
+A distribution whose config names `[bootstrap] profile = <expression>` has a
+**profile directory**: the directory that holds the user's own files (the user
+overlay, the single-instance scope, whatever the application keeps there). The
+expression is the default; the launcher argument `--profile` overrides it:
+
+```ini
+[bootstrap]
+# --profile (argument) > -Dapp.profile > APP_PROFILE > default
+profile         = ${sys:app.profile:-${env:APP_PROFILE:-${sys:user.home}/.example}}
+user-config     = ${bootstrap.profile.dir}/app.conf
+single-instance = ${bootstrap.profile.dir}
+reserved        = app.profile
+```
+
+* **The argument**, `--profile <dir>` or `--profile=<dir>`, is recognised only
+  in such a config and **stripped**: neither the single-instance gate nor the
+  application sees it, and the other arguments keep their order. Given several
+  times, the last one wins (with a warning). It is the explicit channel, so a
+  missing value (`--profile` as the last argument or followed by another `--`
+  option), an empty or blank value, or a value that is no path **fails the
+  start**, naming `--profile`.
+* **The expression** is resolved like any value. Which inputs it reads is the
+  config's business — the launcher names no application key. A blank `-D` or
+  environment variable counts as unset (see *Variable interpolation*). A value
+  that cannot be resolved, is blank or is no path does **not** fail the start:
+  the launcher warns and publishes nothing, the overlay candidates and the
+  gate's scope that name it are skipped as for any unresolvable value, and the
+  application, which reads the same inputs, resolves its profile itself. A
+  syntax error in the expression still fails.
+* **Published** as `bootstrap.profile.dir`: absolute against the working
+  directory and normalised, whatever the channel, so the overlay (whose relative
+  candidates resolve against `bootstrap.dir`), the gate and the application all
+  see one directory. It is set right after `bootstrap.dir`, **before** the
+  snapshot and the bundled `[properties]`: `user-config` and `single-instance`
+  can name it, `${sys:bootstrap.profile.dir}` works in the overlay, and an
+  installation `[properties]` value for the expression's input never moves the
+  profile (the profile is the user's). The launcher creates no directory. The
+  property is reserved; reserve the expression's input with
+  `[bootstrap] reserved` so the user overlay cannot set it either.
+* Without the key nothing of this exists: `--profile` passes through to the
+  application untouched and `bootstrap.profile.dir` is cleared, so a stale `-D`
+  cannot claim a profile.
+
 ## Single instance
 
 A distribution whose config names `[bootstrap] single-instance = <scope>` runs
 **one instance per user and per scope** (the scope is the user's settings
-directory, e.g. `${sys:user.home}/.cumbaDataBrowser`), regardless of the
+directory, e.g. `${bootstrap.profile.dir}` — see *Profile directory*), regardless of the
 installed version: a second start hands its files to the running primary and
 exits. The gate runs between the user overlay and the class loader - the class
 path is fixed, nothing of the application is loaded yet, and the switch below

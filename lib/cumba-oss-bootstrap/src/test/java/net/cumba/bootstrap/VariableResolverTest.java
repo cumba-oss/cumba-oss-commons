@@ -100,6 +100,38 @@ class VariableResolverTest
 
 
     @Test
+    void aBlankValueTriggersTheDefaultLikeAnEmptyOne()
+    {
+        // PLAN-feature-profile-directory 2.3: a blank -D or environment variable counts as unset.
+        env.put("APP_PROFILE", "   ");
+        sys.put("app.profile", "\t");
+        earlier.put("a", " ");
+        assertEquals("fallback", resolve("${env:APP_PROFILE:-fallback}"));
+        assertEquals("fallback", resolve("${sys:app.profile:-fallback}"));
+        assertEquals("def", resolve("${a:-def}"));
+        assertEquals("/home/u/.app",
+                resolve("${sys:app.profile:-${env:APP_PROFILE:-/home/u/.app}}"),
+                "through every nested tier");
+    }
+
+
+    @Test
+    void presentBlankWithoutDefaultYieldsTheBlankValue()
+    {
+        sys.put("x", "  ");
+        assertEquals("  ", resolve("${sys:x}"));
+    }
+
+
+    @Test
+    void candidateWithABlankReferenceIsEmpty()
+    {
+        env.put("APPDATA", "  ");
+        assertEquals(Optional.empty(), candidate("${env:APPDATA}/x.conf"));
+    }
+
+
+    @Test
     void presentEmptyWithoutDefaultYieldsEmpty()
     {
         sys.put("x", "");

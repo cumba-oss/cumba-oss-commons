@@ -20,8 +20,8 @@ import org.jspecify.annotations.Nullable;
  * <li>{@code ${env:NAME}} — the environment variable {@code NAME} only.
  * <li>{@code ${sys:name}} — the system property {@code name} only.
  * <li>{@code ${...:-default}} — any of the above, using the literal {@code default} when the
- * reference is unset or empty (shell {@code :-} semantics, including their laziness: the default is
- * resolved only when it is actually used).
+ * reference is unset, empty or blank - only whitespace (the shell's {@code :-}, extended to blank
+ * values, including its laziness: the default is resolved only when it is actually used).
  * <li>{@code $$} — a literal {@code $}.
  * </ul>
  *
@@ -92,8 +92,8 @@ public final class VariableResolver
      * unset on every other platform.
      *
      * <p>
-     * "Cannot be satisfied" means a reference that is unset <em>or empty</em> and has no usable
-     * default. A reference with a default that resolves is satisfied:
+     * "Cannot be satisfied" means a reference that is unset, empty <em>or blank</em> and has no
+     * usable default. A reference with a default that resolves is satisfied:
      * {@code ${env:XDG_CONFIG_HOME:-${sys:user.home}/.config}} with the variable unset yields the
      * default. Syntax errors (an unterminated reference, an empty name) still throw — a typo in a
      * bundled candidate must fail loudly on every platform, not be skipped silently everywhere.
@@ -238,7 +238,9 @@ public final class VariableResolver
             resolved = bareLookup(requireName(spec, source, wholeValue));
         }
 
-        if (resolved == null || resolved.isEmpty())
+        // Blank counts as empty: a value of only whitespace is never a usable path or name, and a
+        // blank -D or environment variable must fall to the default like an empty one.
+        if (resolved == null || resolved.isBlank())
         {
             if (defaultText != null)
             {
