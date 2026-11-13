@@ -42,9 +42,10 @@ import org.jspecify.annotations.Nullable;
  * launcher argument {@value #PROFILE_ARG} (both forms, stripped from the arguments the gate and the
  * target see) wins over the expression, and the absolute result is published as
  * {@value #PROFILE_DIR_PROPERTY} right after {@code bootstrap.dir} - before the snapshot and the
- * bundled {@code [properties]} - so {@code user-config} and {@code single-instance} may name it.
- * The launcher names no application key: which inputs the expression reads is the config's business
- * (see {@link ProfileOption}). Without the key the arguments are untouched.
+ * bundled {@code [properties]} - so {@code user-config} and {@code single-instance} may name it;
+ * {@value #PROFILE_CHANNEL_PROPERTY} beside it says which channel chose it. The launcher names no
+ * application key: which inputs the expression reads is the config's business (see
+ * {@link ProfileOption}). Without the key the arguments are untouched.
  *
  * <p>
  * {@link #launch} mutates global JVM state (system properties and the thread context classloader)
@@ -109,6 +110,24 @@ public final class Launcher
      * {@link #USER_CONFIG_APPLIED_PROPERTY}.
      */
     public static final String PROFILE_DIR_PROPERTY = "bootstrap.profile.dir";
+
+    /**
+     * System property the launcher publishes beside {@value #PROFILE_DIR_PROPERTY}: the channel
+     * that chose the directory - {@value #PROFILE_CHANNEL_ARGUMENT} for the {@value #PROFILE_ARG}
+     * argument, {@value #PROFILE_CHANNEL_CONFIG} for the config's {@code [bootstrap] profile}
+     * expression (its default and whatever inputs it reads, which the launcher cannot tell apart).
+     * Set and cleared together with {@value #PROFILE_DIR_PROPERTY}, so it is unset exactly when no
+     * directory is published. Same contract as {@link #USER_CONFIG_APPLIED_PROPERTY}.
+     */
+    public static final String PROFILE_CHANNEL_PROPERTY = "bootstrap.profile.channel";
+
+    /**
+     * {@value #PROFILE_CHANNEL_PROPERTY}: the {@value #PROFILE_ARG} argument chose the directory.
+     */
+    public static final String PROFILE_CHANNEL_ARGUMENT = "argument";
+
+    /** {@value #PROFILE_CHANNEL_PROPERTY}: the {@code [bootstrap] profile} expression chose it. */
+    public static final String PROFILE_CHANNEL_CONFIG = "config";
 
     /** The gate, replaceable by a test; {@code null} means the real {@link InstanceGate}. */
     private static @Nullable Gate gateOverride;
@@ -209,10 +228,10 @@ public final class Launcher
 
     /**
      * The profile directory ({@code [bootstrap] profile}; see {@link ProfileOption}): publishes
-     * {@value #PROFILE_DIR_PROPERTY} and strips the {@value #PROFILE_ARG} tokens. Without the key
-     * the arguments are returned as they are and nothing is published; a value set on the command
-     * line is cleared then, and when the default cannot be resolved, so a stale value cannot claim
-     * a profile.
+     * {@value #PROFILE_DIR_PROPERTY} and its {@value #PROFILE_CHANNEL_PROPERTY}, and strips the
+     * {@value #PROFILE_ARG} tokens. Without the key the arguments are returned as they are and
+     * nothing is published; values set on the command line are cleared then, and when the default
+     * cannot be resolved, so a stale value cannot claim a profile.
      *
      * @return the arguments for the gate and the target {@code main}
      */
@@ -222,6 +241,7 @@ public final class Launcher
         if (config.profile().isEmpty())
         {
             System.clearProperty(PROFILE_DIR_PROPERTY);
+            System.clearProperty(PROFILE_CHANNEL_PROPERTY);
             return args;
         }
         ProfileOption.Resolution profile = ProfileOption.resolve(config.profile().get(),
@@ -229,12 +249,17 @@ public final class Launcher
         Optional<Path> directory = profile.directory();
         if (directory.isPresent())
         {
+            String channel = profile.fromArgument() ? PROFILE_CHANNEL_ARGUMENT
+                    : PROFILE_CHANNEL_CONFIG;
             System.setProperty(PROFILE_DIR_PROPERTY, directory.get().toString());
             resolvedProperties.put(PROFILE_DIR_PROPERTY, directory.get().toString());
+            System.setProperty(PROFILE_CHANNEL_PROPERTY, channel);
+            resolvedProperties.put(PROFILE_CHANNEL_PROPERTY, channel);
         }
         else
         {
             System.clearProperty(PROFILE_DIR_PROPERTY);
+            System.clearProperty(PROFILE_CHANNEL_PROPERTY);
         }
         return profile.args().toArray(String[]::new);
     }

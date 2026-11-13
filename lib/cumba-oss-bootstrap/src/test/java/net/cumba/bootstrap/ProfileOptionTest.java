@@ -1,6 +1,7 @@
 package net.cumba.bootstrap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -50,6 +51,19 @@ class ProfileOptionTest
         assertEquals(Optional.of(abs("/d/arg")),
                 resolve(EXPRESSION, "--profile", "/d/arg").directory(), "argument");
         assertEquals(List.of(), warnings);
+    }
+
+
+    @Test
+    void onlyTheArgumentIsTheArgumentChannel()
+    {
+        // RV-DBFOLD L4a: the published channel; -D and env are the expression's inputs
+        sys.put("app.profile", "/d/sys");
+        assertFalse(resolve(EXPRESSION).fromArgument(), "the expression");
+        assertTrue(resolve(EXPRESSION, "--profile", "/d/arg").fromArgument(), "two tokens");
+        assertTrue(resolve(EXPRESSION, "--profile=/d/arg").fromArgument(), "equals form");
+        sys.remove("app.profile");
+        assertFalse(resolve("${sys:app.nope}").fromArgument(), "nothing resolved");
     }
 
 

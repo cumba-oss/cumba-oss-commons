@@ -37,6 +37,9 @@ class LauncherProfileTest
     /** The application-side input the expression reads (a stand-in for the data browser's). */
     private static final String PROFILE_KEY = "launcher.test.profile";
 
+    /** The published channel, spelled as an application spells it (RV-DBFOLD L4a). */
+    private static final String CHANNEL = "bootstrap.profile.channel";
+
     @TempDir
     Path tmp;
 
@@ -67,7 +70,7 @@ class LauncherProfileTest
     {
         Thread.currentThread().setContextClassLoader(originalTccl);
         for (String key : List.of("launcher.test.out", "launcher.test.seen", PROFILE_KEY,
-                Launcher.BOOTSTRAP_DIR_PROPERTY, Launcher.PROFILE_DIR_PROPERTY,
+                Launcher.BOOTSTRAP_DIR_PROPERTY, Launcher.PROFILE_DIR_PROPERTY, CHANNEL,
                 UserConfig.OVERRIDE_PROPERTY, UserConfig.APPLIED_PROPERTY,
                 UserConfig.CANDIDATES_PROPERTY, Launcher.SINGLE_INSTANCE_PROPERTY,
                 InstanceGate.DIR_PROPERTY, InstanceGate.LOCKED_PROPERTY,
@@ -412,6 +415,62 @@ class LauncherProfileTest
 
 
     @Test
+    void theChannelIsPublishedBesideTheDirectory() throws Exception
+    {
+        // RV-DBFOLD L4a (PD-b-L2): the application tells the argument from the config's
+        // expression; it cannot tell them apart by the directory, because the expression's
+        // default is resolved before a user overlay may move the input the application's own
+        // default reads (user.home).
+        launch(shippedShape());
+        assertEquals("config", System.getProperty(CHANNEL), "the expression's default");
+
+        Files.delete(out);
+        System.setProperty(PROFILE_KEY, tmp.resolve("from-d").toString());
+        launch(shippedShape());
+        assertEquals("config", System.getProperty(CHANNEL),
+                "an input the expression reads is the expression's, not the launcher's to name");
+
+        Files.delete(out);
+        launch(shippedShape(), "--profile", tmp.resolve("from-arg").toString());
+        assertEquals("argument", System.getProperty(CHANNEL), "the launcher argument");
+        assertEquals(tmp.resolve("from-arg"), published());
+    }
+
+
+    @Test
+    void theChannelIsClearedWheneverNoDirectoryIsPublished() throws Exception
+    {
+        System.setProperty(CHANNEL, "argument");
+        launch(config(Optional.empty(), List.of(), Optional.empty(), List.of(), Set.of()));
+        assertNull(System.getProperty(CHANNEL), "without the key a stale channel is cleared");
+
+        Files.delete(out);
+        System.setProperty(CHANNEL, "argument");
+        launch(config(Optional.of("${sys:launcher.test.nope}/p"), List.of(), Optional.empty(),
+                List.of(), Set.of()));
+        assertNull(System.getProperty(Launcher.PROFILE_DIR_PROPERTY));
+        assertNull(System.getProperty(CHANNEL), "an unresolvable default publishes no channel");
+    }
+
+
+    @Test
+    void aUserConfigCannotSetTheChannel() throws Exception
+    {
+        Path profile = Files.createDirectories(tmp.resolve("p"));
+        Path overlay = Files.write(profile.resolve("databrowser.conf"),
+                List.of("[properties]", CHANNEL + " = config"));
+
+        BootstrapException ex = assertThrows(BootstrapException.class,
+                () -> launch(shippedShape(), "--profile", profile.toString()));
+        assertEquals(
+                overlay + ": '" + CHANNEL
+                        + "' is reserved and cannot be set in a user configuration",
+                ex.getMessage());
+        assertFalse(Files.exists(out), "the target must not run");
+    }
+
+
+    @Test
     void aUserConfigCannotSetTheProfileDirectoryOrItsInput() throws Exception
     {
         Path profile = Files.createDirectories(tmp.resolve("p"));
@@ -440,5 +499,8 @@ class LauncherProfileTest
         // The application spells them (it cannot see the launcher's classes at run time).
         assertEquals("--profile", Launcher.PROFILE_ARG);
         assertEquals("bootstrap.profile.dir", Launcher.PROFILE_DIR_PROPERTY);
+        assertEquals(CHANNEL, Launcher.PROFILE_CHANNEL_PROPERTY);
+        assertEquals("argument", Launcher.PROFILE_CHANNEL_ARGUMENT);
+        assertEquals("config", Launcher.PROFILE_CHANNEL_CONFIG);
     }
 }

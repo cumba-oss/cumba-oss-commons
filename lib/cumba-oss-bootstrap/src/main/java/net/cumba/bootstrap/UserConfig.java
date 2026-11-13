@@ -55,7 +55,8 @@ final class UserConfig
             ConfigLocator.CONFIG_OVERRIDE_PROPERTY, OVERRIDE_PROPERTY, APPLIED_PROPERTY,
             CANDIDATES_PROPERTY, Bootstrap.ERROR_DIALOG_PROPERTY,
             Launcher.CLASSPATH_ERROR_MODE_PROPERTY, Launcher.PROFILE_DIR_PROPERTY,
-            "bootstrap.instance.dir", "bootstrap.instance.locked", "bootstrap.instance.outcome");
+            Launcher.PROFILE_CHANNEL_PROPERTY, "bootstrap.instance.dir",
+            "bootstrap.instance.locked", "bootstrap.instance.outcome");
 
     /**
      * Where the launcher looked, and what it found.

@@ -44,8 +44,11 @@ final class ProfileOption
      * @param directory
      *            the absolute, normalised profile directory; empty when the default could not be
      *            resolved
+     * @param fromArgument
+     *            whether the {@value Launcher#PROFILE_ARG} argument chose the directory (published
+     *            as {@value Launcher#PROFILE_CHANNEL_ARGUMENT}); {@code false} for the expression
      */
-    record Resolution(List<String> args, Optional<Path> directory)
+    record Resolution(List<String> args, Optional<Path> directory, boolean fromArgument)
     {
 
         /** Canonicalises the list to an immutable copy. */
@@ -116,7 +119,7 @@ final class ProfileOption
         }
         Optional<Path> directory = value != null ? Optional.of(explicit(value))
                 : fromExpression(expression, source, resolver, warn);
-        return new Resolution(rest, directory);
+        return new Resolution(rest, directory, value != null);
     }
 
 

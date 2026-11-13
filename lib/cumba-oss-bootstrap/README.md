@@ -71,7 +71,7 @@ ${app.home}/classes
 | `user-config` | A candidate location of the user overlay. **Repeatable**, in order. |
 | `reserved`    | Comma-separated keys the user overlay may not set. Repeatable, merged; an empty value or a key with whitespace in it (a missing comma) is an error. |
 | `single-instance` | Opts the distribution into the single-instance gate (see *Single instance*); the value is the instance scope, a directory. An empty value is an error. Absent: the gate does not exist for this distribution. |
-| `profile` | Declares the default of the **profile directory** and switches the `--profile` argument on (see *Profile directory*). An empty value is an error. Absent: arguments are untouched and `bootstrap.profile.dir` is cleared. |
+| `profile` | Declares the default of the **profile directory** and switches the `--profile` argument on (see *Profile directory*). An empty value is an error. Absent: arguments are untouched and `bootstrap.profile.dir` / `bootstrap.profile.channel` are cleared. |
 
 If `main-class` is omitted, the launcher falls back to a
 `Bootstrap-Main-Class` header in its own jar manifest. A `main-class`
@@ -160,7 +160,7 @@ are fixed, so it cannot change what code runs. These keys are **reserved** and
 rejected in the overlay (error naming the file and key): `bootstrap.dir`,
 `bootstrap.config`, `bootstrap.user.config`, `bootstrap.user.config.applied`,
 `bootstrap.user.config.candidates`, `bootstrap.error.dialog`,
-`classpath.error.mode`, `bootstrap.profile.dir` and the three
+`classpath.error.mode`, `bootstrap.profile.dir`, `bootstrap.profile.channel` and the three
 `bootstrap.instance.*` outcomes (see *Single instance*) — plus whatever the bundled config lists in
 `[bootstrap] reserved`. A key the launcher has already consumed but that is
 not reserved may be set; it only becomes a system property the application
@@ -318,9 +318,16 @@ reserved        = app.profile
   profile (the profile is the user's). The launcher creates no directory. The
   property is reserved; reserve the expression's input with
   `[bootstrap] reserved` so the user overlay cannot set it either.
+* **The channel** is published beside it as `bootstrap.profile.channel`:
+  `argument` when `--profile` chose the directory, `config` when the expression
+  did (its default or any input it reads — the launcher cannot tell those apart;
+  the application can, by resolving the same inputs). It lets the application
+  label where its profile came from even when its own default differs from the
+  launcher's, e.g. after the user overlay moved `user.home`. Set and cleared
+  together with `bootstrap.profile.dir`; reserved.
 * Without the key nothing of this exists: `--profile` passes through to the
-  application untouched and `bootstrap.profile.dir` is cleared, so a stale `-D`
-  cannot claim a profile.
+  application untouched and `bootstrap.profile.dir` and `bootstrap.profile.channel`
+  are cleared, so a stale `-D` cannot claim a profile.
 
 ## Single instance
 
