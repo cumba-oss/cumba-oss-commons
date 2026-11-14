@@ -72,13 +72,19 @@ public final class EntitledFeature
     /** Python environments as libraries (their pandas data frames as tables). */
     public static final String PYTHON = "python";
 
+    /** Running the cumba file server. */
+    public static final String FILE_SERVER = "file-server";
+
+    /** Mounting a file server's roots as a drive. */
+    public static final String FILE_MOUNT = "file-mount";
+
     private EntitledFeature()
     {
     }
 
 
     /**
-     * Returns all 21 feature names, in declaration order.
+     * Returns all 23 feature names, in declaration order.
      *
      * @return the names, an immutable list.
      */
@@ -86,6 +92,6 @@ public final class EntitledFeature
     {
         return List.of(SAS7BDAT, XPT, PARQUET, DATASET_JSON, RDATA, XLSX, CSV, CORE, P21, DEFINE,
                 CDISC_LIBRARY, OSB, AI, SQL, REMOTE_MANAGER, EXPORT, DATABASE, DATABRICKS, CDT, R,
-                PYTHON);
+                PYTHON, FILE_SERVER, FILE_MOUNT);
     }
 }

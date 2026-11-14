@@ -11,14 +11,13 @@ class EntitledFeatureTest
 {
 
     @Test
-    void allNamesTheTwentyOneFeaturesInDeclarationOrder()
+    void allNamesTheTwentyThreeFeaturesInDeclarationOrder()
     {
-        assertEquals(
-                List.of("sas7bdat", "xpt", "parquet", "dataset-json", "rdata", "xlsx", "csv",
-                        "core", "p21", "define", "cdisc-library", "osb", "ai", "sql",
-                        "remote-manager", "export", "database", "databricks", "cdt", "r", "python"),
-                EntitledFeature.all());
-        assertEquals(21, new HashSet<>(EntitledFeature.all()).size());
+        assertEquals(List.of("sas7bdat", "xpt", "parquet", "dataset-json", "rdata", "xlsx", "csv",
+                "core", "p21", "define", "cdisc-library", "osb", "ai", "sql", "remote-manager",
+                "export", "database", "databricks", "cdt", "r", "python", "file-server",
+                "file-mount"), EntitledFeature.all());
+        assertEquals(23, new HashSet<>(EntitledFeature.all()).size());
     }
 
 
@@ -30,6 +29,8 @@ class EntitledFeatureTest
         assertEquals("cdt", EntitledFeature.CDT);
         assertEquals("r", EntitledFeature.R);
         assertEquals("python", EntitledFeature.PYTHON);
+        assertEquals("file-server", EntitledFeature.FILE_SERVER);
+        assertEquals("file-mount", EntitledFeature.FILE_MOUNT);
     }
 
 
