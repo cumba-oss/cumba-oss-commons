@@ -35,6 +35,7 @@ import net.cumba.cdisc.library.api.model.products.Products;
 import net.cumba.cdisc.library.api.model.qrs.QrsInstrument;
 import net.cumba.cdisc.library.api.model.qrs.QrsItem;
 import net.cumba.cdisc.library.api.model.qrs.QrsResponse;
+import net.cumba.cdisc.library.api.model.qrs.QrsResponseGroup;
 import net.cumba.cdisc.library.api.model.rules.ConditionOperator;
 import net.cumba.cdisc.library.api.model.rules.OperationOperator;
 import net.cumba.cdisc.library.api.model.rules.Rule;
@@ -1151,5 +1152,70 @@ class ModelInterfaceTest
         assertEquals(RuleType.UNKNOWN, r.ruleTypeEnum());
         assertEquals(RuleSensitivity.UNKNOWN, r.sensitivityEnum());
         assertEquals(RuleExecutability.UNKNOWN, r.executabilityEnum());
+    }
+
+
+    /**
+     * Every relation accessor reads the {@code _links} entry the CDISC Library names for it: a
+     * value list, a parent package or codelist, a prior version, a parent instrument, the
+     * instrument item's TESTCD / TEST and a response's ORRES / STRESC / STRESN.
+     */
+    @Test
+    void relationAccessorsReadTheirNamedLinks()
+    {
+        assertEquals("/v/vl", href(create("""
+                {"_links":{"valuelist":{"href":"/v/vl"}}}
+                """, AdamVariable.class).valuelistLink()));
+        CtCodelist cl = create("""
+                {"_links":{"parentPackage":{"href":"/ct/pkg"},"priorVersion":{"href":"/ct/cl0"}}}
+                """, CtCodelist.class);
+        assertEquals("/ct/pkg", href(cl.parentPackageLink()));
+        assertEquals("/ct/cl0", href(cl.priorVersionLink()));
+        assertEquals("/ct/pkg0", href(create("""
+                {"_links":{"priorVersion":{"href":"/ct/pkg0"}}}
+                """, CtPackage.class).priorVersionLink()));
+        CtTerm term = create("""
+                {"_links":{"parentCodelist":{"href":"/ct/cl"},"parentPackage":{"href":"/ct/pkg"},
+                 "priorVersion":{"href":"/ct/t0"}}}
+                """, CtTerm.class);
+        assertEquals("/ct/cl", href(term.parentCodelistLink()));
+        assertEquals("/ct/pkg", href(term.parentPackageLink()));
+        assertEquals("/ct/t0", href(term.priorVersionLink()));
+        assertEquals("/i/p0", href(create("""
+                {"_links":{"priorVersion":{"href":"/i/p0"}}}
+                """, IntegratedProduct.class).priorVersionLink()));
+        QrsItem item = create(
+                """
+                        {"responseGroup":{"name":"RG1"},
+                         "_links":{"parentInstrument":{"href":"/q/i"},
+                         "instrumentItemTESTCD":{"href":"/q/testcd"},"instrumentItemTEST":{"href":"/q/test"}}}
+                        """,
+                QrsItem.class);
+        assertEquals("RG1", item.responseGroup().flatMap(QrsResponseGroup::name).orElse(null));
+        assertEquals("/q/i", href(item.parentInstrumentLink()));
+        assertEquals("/q/testcd", href(item.instrumentItemTestcdLink()));
+        assertEquals("/q/test", href(item.instrumentItemTestLink()));
+        QrsResponse response = create(
+                """
+                        {"_links":{"responseORRES":{"href":"/q/orres"},"responseSTRESC":{"href":"/q/stresc"},
+                         "responseSTRESN":{"href":"/q/stresn"}}}
+                        """,
+                QrsResponse.class);
+        assertEquals("/q/orres", href(response.responseOrresLink()));
+        assertEquals("/q/stresc", href(response.responseStrescLink()));
+        assertEquals("/q/stresn", href(response.responseStresnLink()));
+    }
+
+
+    /** The last-updated stamps of the collection, tabulation and QRS families. */
+    @Test
+    void lastUpdatedFamilyStamps()
+    {
+        LastUpdated lu = create("""
+                {"data-collection":"2025-02-01","data-tabulation":"2025-02-02","qrs":"2025-02-03"}
+                """, LastUpdated.class);
+        assertEquals("2025-02-01", lu.dataCollection().orElse(null));
+        assertEquals("2025-02-02", lu.dataTabulation().orElse(null));
+        assertEquals("2025-02-03", lu.qrs().orElse(null));
     }
 }
