@@ -22,12 +22,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPOutputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
@@ -35,6 +37,10 @@ import org.junit.jupiter.api.io.TempDir;
  * bytes; {@code file:} and {@code jar:file:} are read raw as before (PLAN-testdata-hosting-gzip
  * B1).
  */
+// ⚠ 2 s, preemptive, below Pitest's timeout: a mutant that makes a bulk read answer 0 turns
+// readAllBytes() into an endless loop; bounded here, the test fails and the mutant is KILLED
+// instead of read as TIMED_OUT.
+@Timeout(value = 2, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class URIHelperGzipTest
 {
 

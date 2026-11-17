@@ -1,6 +1,7 @@
 package net.cumba.web.api.http;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -75,6 +76,62 @@ class JdkHttpTransportAlarmRaceTest
     }
 
 
+    @Test
+    void aReadThatCompletesCancelsItsAlarm() throws IOException
+    {
+        ManualAlarms alarms = new ManualAlarms();
+        TrackingStream source = new TrackingStream(bytes("abcdef"), null);
+        try (InputStream in = new JdkHttpTransport.IdleTimeoutInputStream(source, URI_SHOWN,
+                TIMEOUT, alarms))
+        {
+            assertEquals('a', in.read());
+            assertEquals(1, alarms.scheduled.size(), "every read arms one alarm");
+            assertTrue(alarms.scheduled.get(0).isCancelled(),
+                    "a read that completed first cancels its alarm");
+
+            assertEquals(2, in.skip(2), "a skip is a bounded read too and skips in full");
+            assertEquals(2, alarms.scheduled.size());
+            assertTrue(alarms.scheduled.get(1).isCancelled());
+            assertEquals('d', in.read(), "the skip moved past b and c");
+        }
+    }
+
+
+    @Test
+    void aReadThatFailsAfterItsAlarmFiredIsTheTimeoutCausedByThatFailure() throws IOException
+    {
+        ManualAlarms alarms = new ManualAlarms();
+        IOException closedUnderTheRead = new IOException("closed by the watchdog");
+        InputStream source = new InputStream()
+        {
+
+            @Override
+            public int read() throws IOException
+            {
+                alarms.fireAll();
+                throw closedUnderTheRead;
+            }
+
+
+            @Override
+            public int read(byte[] aBuffer, int aOffset, int aLength) throws IOException
+            {
+                return read();
+            }
+        };
+        try (InputStream in = new JdkHttpTransport.IdleTimeoutInputStream(source, URI_SHOWN,
+                TIMEOUT, alarms))
+        {
+            SocketTimeoutException failure = assertThrows(SocketTimeoutException.class, in::read);
+
+            assertTrue(failure.getMessage().startsWith(URI_SHOWN + ": no data for 60000 ms"),
+                    failure.getMessage());
+            assertSame(closedUnderTheRead, failure.getCause(),
+                    "the read's own failure is kept as the timeout's cause");
+        }
+    }
+
+
     private static byte[] bytes(String aText)
     {
         return aText.getBytes(StandardCharsets.US_ASCII);
@@ -86,11 +143,16 @@ class JdkHttpTransportAlarmRaceTest
 
         private final List<Runnable> pending = new ArrayList<>();
 
+        /** The future handed out for every alarm, in order. */
+        final List<Future<?>> scheduled = new ArrayList<>();
+
         @Override
         public Future<?> schedule(Runnable aAlarm, Duration aDelay)
         {
             pending.add(aAlarm);
-            return new CompletableFuture<>();
+            Future<?> future = new CompletableFuture<>();
+            scheduled.add(future);
+            return future;
         }
 
 

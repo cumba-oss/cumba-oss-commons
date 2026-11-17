@@ -87,4 +87,12 @@ class JdkHttpTransportHeaderLeakTest
         String message = JdkHttpTransport.refusedHeader("X-Key", "ab\uD83D\uDE00").getMessage();
         assertTrue(message.contains("U+1F600") && message.contains("position 2"), message);
     }
+
+
+    @Test
+    void anInvalidFirstCharacterIsNamedAtPositionZero()
+    {
+        String message = JdkHttpTransport.refusedHeader("X-Key", "\u0001abc").getMessage();
+        assertTrue(message.contains("U+0001") && message.contains("position 0"), message);
+    }
 }

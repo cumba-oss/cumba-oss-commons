@@ -32,8 +32,10 @@ import org.junit.jupiter.api.Timeout;
  * <p>
  * Each test is bounded by a JUnit {@link Timeout} on a separate thread (a blocked socket read
  * ignores the interrupt a same-thread timeout relies on), so code without the timeouts reads red as
- * a timeout instead of hanging the build. The silent server is a raw {@link ServerSocket}: it holds
- * every accepted socket open until the test ends.
+ * a timeout instead of hanging the build. The bound is 2 s, below Pitest's own timeout, so a mutant
+ * that loops (a bulk read answering 0 makes {@code readNBytes} spin) fails the test and is KILLED,
+ * not recorded TIMED_OUT. The silent server is a raw {@link ServerSocket}: it holds every accepted
+ * socket open until the test ends.
  * </p>
  */
 class URIHelperTimeoutTest
@@ -105,7 +107,7 @@ class URIHelperTimeoutTest
 
 
     @Test
-    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    @Timeout(value = 2, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void aServerSilentBeforeItsHeadersFailsTheOpenNamingTheUri() throws IOException
     {
         URI uri = silentServer("", "");
@@ -123,7 +125,7 @@ class URIHelperTimeoutTest
 
 
     @Test
-    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    @Timeout(value = 2, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void aServerSilentInTheMiddleOfItsBodyFailsTheReadNamingTheUri() throws IOException
     {
         URI uri = silentServer("",
@@ -149,7 +151,7 @@ class URIHelperTimeoutTest
 
 
     @Test
-    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    @Timeout(value = 2, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void theMessageDropsTheUserInfo() throws IOException
     {
         URI uri = silentServer("reader:s3cret@", "");

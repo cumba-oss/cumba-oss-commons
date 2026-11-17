@@ -6,9 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.sun.net.httpserver.HttpServer;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -309,5 +312,41 @@ class URIHelperTest
         // A #TABLE fragment is how a member of a multi-table file is addressed; the stream is the
         // entry's content, exactly as with URL.openStream().
         assertEquals("zipped", read(URI.create("jar:" + zip.toUri() + "!/ds.json#TABLE1")));
+    }
+
+
+    @Test
+    void anHttpBodyReadsAndSkipsThroughTheTimeoutNamingWrapper() throws IOException
+    {
+        byte[] body = "0123456789".getBytes(StandardCharsets.US_ASCII);
+        HttpServer server = HttpServer
+                .create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/body.txt", exchange ->
+        {
+            try (exchange)
+            {
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
+        server.start();
+        try (InputStream in = URIHelper.openStream(
+                URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/body.txt")))
+        {
+            byte[] first = new byte[1];
+            assertEquals(1, in.read(first, 0, 1), "a bulk read answers the bytes it read");
+            assertEquals('0', first[0]);
+            assertEquals('1', in.read());
+            assertEquals(3, in.skip(3), "the skip reaches the body, not a zero answer");
+            for (char expected = '5'; expected <= '9'; expected++)
+            {
+                assertEquals(expected, in.read());
+            }
+            assertEquals(-1, in.read());
+        }
+        finally
+        {
+            server.stop(0);
+        }
     }
 }
