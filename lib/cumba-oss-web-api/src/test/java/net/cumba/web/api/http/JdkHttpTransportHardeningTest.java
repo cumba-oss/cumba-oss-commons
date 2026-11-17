@@ -14,14 +14,22 @@ import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.GZIPOutputStream;
+import java.util.zip.ZipException;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -151,6 +159,64 @@ class JdkHttpTransportHardeningTest
         }
         assertTrue(client.isTerminated(),
                 "close() must release the client's threads and connections");
+    }
+
+
+    /**
+     * A body announced as gzip whose header is not gzip: the send fails, and the body is closed at
+     * once — the server sees the connection end while the transport is still open (else it stays
+     * leased until the client is closed or collected).
+     */
+    @Test
+    void aGzipBodyWhoseHeaderFailsIsClosedAtOnce() throws Exception
+    {
+        try (ServerSocket listener = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
+                JdkHttpTransport transport = new JdkHttpTransport())
+        {
+            CompletableFuture<Boolean> closedByClient = CompletableFuture.supplyAsync(() ->
+            {
+                try (Socket s = listener.accept())
+                {
+                    InputStream in = s.getInputStream();
+                    byte[] end = "\r\n\r\n".getBytes(StandardCharsets.US_ASCII);
+                    int matched = 0;
+                    while (matched < end.length)
+                    {
+                        int b = in.read();
+                        if (b < 0)
+                        {
+                            return false;
+                        }
+                        matched = b == end[matched] ? matched + 1 : (b == end[0] ? 1 : 0);
+                    }
+                    OutputStream out = s.getOutputStream();
+                    out.write(("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\n"
+                            + "Content-Length: 1000\r\n\r\nthis is not gzip at all")
+                                    .getBytes(StandardCharsets.US_ASCII));
+                    out.flush();
+                    s.setSoTimeout(2_000);
+                    try
+                    {
+                        // the client sends nothing more: the end of the stream, or a timeout
+                        return in.read() < 0;
+                    }
+                    catch (SocketTimeoutException e)
+                    {
+                        return false; // still open: the body was not closed
+                    }
+                }
+                catch (IOException e)
+                {
+                    return true; // reset by the client: closed as well
+                }
+            });
+            URI uri = new URI("http", null, listener.getInetAddress().getHostAddress(),
+                    listener.getLocalPort(), "/x", null, null);
+            assertThrows(ZipException.class,
+                    () -> transport.send(HttpRequest.get(uri).build()).close());
+            assertTrue(closedByClient.get(10, TimeUnit.SECONDS),
+                    "the client closed the connection of the undecodable body");
+        }
     }
 
     // --- helpers ---
