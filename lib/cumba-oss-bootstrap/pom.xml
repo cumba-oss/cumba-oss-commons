@@ -47,27 +47,28 @@
         <repo.root.dir>${project.basedir}/../..</repo.root.dir>
 
         <mockito.agent>-javaagent:${org.mockito:mockito-core:jar}</mockito.agent>
-        <!-- The module's own JaCoCo line floor (the measured line ratio minus 0.02, truncated to two decimals (test-strength programme, TS-Q1); never lowered), so a plain full-reactor `verify` gates it
-             without the global -Djacoco.line.coverage clobber trap. -->
-        <jacoco.line.coverage>0.95</jacoco.line.coverage>
 
         <!--
-            Mutation floors, measured on THIS subset. This module is the process entry point of
-            two shipped distributions, so it carries its own floors: the root pom's inherited
-            test-strength floor of 0 cannot fail at any score, so the glob and blank-entry tests
-            that guard the ported classpath fixes would hold nothing in place.
-
-            Each floor is the measured figure minus two, rounded down, unless the current
-            floor is already higher (it is kept, never lowered). ⚠ pitest scores
-            TIMED_OUT and RUN_ERROR as kills, so the honest KILLED-only rate is the one
-            to reason about, and the floors are set against it. Pitest compares the score to two decimals (thresholdPrecision 2, TS-Q2).
-
-            ⛔ A floor is never lowered. Never pass -Dpitest.mutation.threshold or
-            -Djacoco.line.coverage on the command line; a CLI -D clobbers every module at once.
+            Floors (build-gates.md, "The floor rule", owner 2026-11-17): each of the four floors
+            is min(90, measured - 10 points, truncated), the JaCoCo line floor as a ratio. Pitest
+            mutation is measured on the KILLED-only rate (pitest scores TIMED_OUT and RUN_ERROR as
+            kills), test strength and line coverage from the repo's final cold Pitest run, JaCoCo
+            from a full gate run. A re-measurement moves a floor both ways; the goal stays every
+            mutant KILLED, the floor is CI's safety net. Measured figures live in the gate
+            evidence, never in this pom. Never pass -Dpitest.mutation.threshold or
+            -Djacoco.line.coverage on the command line: it clobbers every module's override.
         -->
-        <pitest.mutation.target>94</pitest.mutation.target>
-        <pitest.coverage.target>93</pitest.coverage.target>
-        <pitest.test.strength.target>96</pitest.test.strength.target>
+        <jacoco.line.coverage>0.87</jacoco.line.coverage>
+
+        <!--
+            This module is the process entry point of two shipped distributions, so it carries its
+            own floors: the root pom's inherited test-strength floor of 0 cannot fail at any
+            score, so the glob and blank-entry tests that guard the ported classpath fixes would
+            hold nothing in place.
+        -->
+        <pitest.mutation.target>86</pitest.mutation.target>
+        <pitest.coverage.target>85</pitest.coverage.target>
+        <pitest.test.strength.target>88</pitest.test.strength.target>
 
         <!--
             POLICY (PLAN-single-instance-folder-open SI11, owner-approved 2026-10-09): the ONE
