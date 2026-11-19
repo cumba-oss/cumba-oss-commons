@@ -64,7 +64,9 @@ class XmlParserSourceGuardTest
     private static final String MAIN_ANCHOR = "src/main/java/net/cumba/web/api/xml/XmlApiClient.java";
 
     /** The XML parser sites of this module, one entry per site: file, site, what it parses. */
-    private static final List<Allowed> ALLOWED = List.of(new Allowed("src/main/java/net/cumba/web/api/xml/XmlApiClient.java", "DocumentBuilderFactory.new", "HTTP API responses (best-effort hardening, XC-6)"));
+    private static final List<Allowed> ALLOWED = List.of(new Allowed(
+            "src/main/java/net/cumba/web/api/xml/XmlApiClient.java", "DocumentBuilderFactory.new",
+            "HTTP API responses (best-effort hardening, XC-6)"));
 
     private static final String NEW = "\\s*(?:\\.|::)\\s*new\\w*";
 
