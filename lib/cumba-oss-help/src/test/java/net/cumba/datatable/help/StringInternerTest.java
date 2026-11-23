@@ -296,8 +296,7 @@ class StringInternerTest
         if (cleared)
         {
             // Touch the shard so the reference queue is drained, then confirm the dead entry is
-            // gone
-            // and re-interning the same content yields a brand-new canonical instance.
+            // gone and re-interning the same content yields a brand-new canonical instance.
             interner.intern(fresh("trigger-expunge"));
             String reInterned = interner.intern(fresh("gc-token"));
             assertEquals("gc-token", reInterned);
