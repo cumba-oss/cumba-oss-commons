@@ -78,13 +78,16 @@ public final class EntitledFeature
     /** Mounting a file server's roots as a drive. */
     public static final String FILE_MOUNT = "file-mount";
 
+    /** SAS environments as libraries (their data sets as tables), through the SAS server. */
+    public static final String SAS = "sas";
+
     private EntitledFeature()
     {
     }
 
 
     /**
-     * Returns all 23 feature names, in declaration order.
+     * Returns all 24 feature names, in declaration order.
      *
      * @return the names, an immutable list.
      */
@@ -92,6 +95,6 @@ public final class EntitledFeature
     {
         return List.of(SAS7BDAT, XPT, PARQUET, DATASET_JSON, RDATA, XLSX, CSV, CORE, P21, DEFINE,
                 CDISC_LIBRARY, OSB, AI, SQL, REMOTE_MANAGER, EXPORT, DATABASE, DATABRICKS, CDT, R,
-                PYTHON, FILE_SERVER, FILE_MOUNT);
+                PYTHON, FILE_SERVER, FILE_MOUNT, SAS);
     }
 }
